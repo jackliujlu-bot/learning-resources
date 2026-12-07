@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>G1 29DoF 速度跟踪 · RewardsCfg 手册</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --paper: #f4efe6;
+      --card: #fffdf8;
+      --line: #d9d0c1;
+      --reward: #1f6b45;
+      --reward-bg: #e6f4ec;
+      --penalty: #a33b2a;
+      --penalty-bg: #fbecea;
+      --task: #1d4e89;
+      --task-bg: #e8f0f8;
+      --accent: #c45c26;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "IBM Plex Sans", sans-serif;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 80px; }
+    header {
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 20px;
+      margin-bottom: 32px;
+    }
+    .kicker {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 8px;
+    }
+    h1 {
+      font-family: "Source Serif 4", serif;
+      font-size: 34px;
+      font-weight: 600;
+      margin: 0 0 8px;
+      letter-spacing: -0.02em;
+    }
+    header p { margin: 0; color: var(--muted); max-width: 46em; }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 28px 0 8px;
+    }
+    nav a {
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      padding: 6px 10px;
+      border-radius: 999px;
+    }
+    nav a:hover { border-color: var(--ink); }
+    h2 {
+      font-family: "Source Serif 4", serif;
+      font-size: 24px;
+      margin: 48px 0 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+    h3 { font-size: 16px; margin: 22px 0 8px; }
+    p, li { font-size: 15px; }
+    code, .mono {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.92em;
+    }
+    .eq {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      padding: 14px 16px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 14px;
+      overflow-x: auto;
+      margin: 12px 0 18px;
+    }
+    .note {
+      background: #fff7ea;
+      border: 1px solid #efd8b4;
+      padding: 12px 14px;
+      font-size: 14px;
+      margin: 12px 0 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      font-size: 13.5px;
+      margin: 12px 0 24px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      background: #efe8db;
+    }
+    .pos { color: var(--reward); font-weight: 600; white-space: nowrap; }
+    .neg { color: var(--penalty); font-weight: 600; white-space: nowrap; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin: 16px 0 24px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 14px 16px;
+    }
+    .stat b { display: block; font-size: 22px; font-family: "Source Serif 4", serif; }
+    .stat span { color: var(--muted); font-size: 13px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 16px 18px;
+      margin: 0 0 14px;
+    }
+    .card h4 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 11px;
+      font-family: "IBM Plex Mono", monospace;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .tag-r { background: var(--reward-bg); color: var(--reward); }
+    .tag-p { background: var(--penalty-bg); color: var(--penalty); }
+    .tag-t { background: var(--task-bg); color: var(--task); }
+    .meta { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+    .formula {
+      background: #f7f2e8;
+      padding: 8px 10px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      margin: 8px 0;
+      overflow-x: auto;
+    }
+    .tune { font-size: 13.5px; color: #3d382f; }
+    ol.howto { padding-left: 18px; }
+    ol.howto li { margin: 8px 0; }
+    pre {
+      background: #211e1a;
+      color: #f3ead9;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    footer {
+      margin-top: 48px;
+      color: var(--muted);
+      font-size: 13px;
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="kicker">Isaac Lab · ManagerBasedRLEnv</p>
+      <h1>G1 29DoF 速度跟踪奖励手册</h1>
+      <p>
+        对应配置：<code>velocity_env_cfg.py</code> 里的 <code>RewardsCfg</code>。
+        总奖励是各项加权求和；正权重鼓励、负权重惩罚。本文按当前代码列出组成、公式和改法。
+      </p>
+    </header>
+
+    <nav>
+      <a href="#sum">总公式</a>
+      <a href="#map">组成总表</a>
+      <a href="#task">任务项</a>
+      <a href="#reg">正则项</a>
+      <a href="#pose">姿态约束</a>
+      <a href="#body">机身</a>
+      <a href="#feet">脚</a>
+      <a href="#other">接触</a>
+      <a href="#edit">怎么改 / 怎么加</a>
+    </nav>
+
+    <section id="sum">
+      <h2>1. 每一步的总奖励怎么算</h2>
+      <p>Reward Manager 对 <code>RewardsCfg</code> 里每一项做：</p>
+      <div class="eq">r_total = Σ  func_i(env, **params_i)  ×  weight_i  ×  dt</div>
+      <p>
+        当前环境 <code>sim.dt = 0.005</code>，<code>decimation = 4</code>，所以控制步长
+        <code>dt = 0.02 s</code>。乘 <code>dt</code> 是为了改控制频率时，同一段物理时间里累计奖励尺度差不多。
+      </p>
+      <div class="note">
+        TensorBoard 的 <code>Episode_Reward/项名</code> 记的是去掉 <code>dt</code> 之后、再按回合时长平均的值，看起来更像 <code>weight × func</code>。真正进 PPO 的是再乘了 <code>dt</code> 的版本。
+        <code>weight = 0</code> 时该项直接跳过，不调用函数。
+      </div>
+      <div class="grid">
+        <div class="stat"><b>18</b><span>当前启用的 RewTerm</span></div>
+        <div class="stat"><b>6 正 / 12 负</b><span>任务塑造 vs 惩罚正则</span></div>
+        <div class="stat"><b>0.02 s</b><span>每步乘上的 dt</span></div>
+      </div>
+      <p>设计意图可以记成一句话：</p>
+      <div class="eq">跟指令走  +  活着站稳  +  按步态抬脚  −  晃、滑、撞、费力、乱摆关节</div>
+    </section>
+
+    <section id="map">
+      <h2>2. 组成总表</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>组</th>
+            <th>配置名</th>
+            <th>权重</th>
+            <th>函数</th>
+            <th>一句话</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>任务</td>
+            <td><code>track_lin_vel_xy</code></td>
+            <td class="pos">+1.0</td>
+            <td><code>track_lin_vel_xy_yaw_frame_exp</code></td>
+            <td>跟踪前进 / 侧移速度</td>
+          </tr>
+          <tr>
+            <td>任务</td>
+            <td><code>track_ang_vel_z</code></td>
+            <td class="pos">+0.5</td>
+            <td><code>track_ang_vel_z_exp</code></td>
+            <td>跟踪偏航角速度</td>
+          </tr>
+          <tr>
+            <td>任务</td>
+            <td><code>alive</code></td>
+            <td class="pos">+0.15</td>
+            <td><code>is_alive</code></td>
+            <td>没倒、没被 terminate 就给分</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>base_linear_velocity</code></td>
+            <td class="neg">−2.0</td>
+            <td><code>lin_vel_z_l2</code></td>
+            <td>惩罚基座上下蹦</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>base_angular_velocity</code></td>
+            <td class="neg">−0.05</td>
+            <td><code>ang_vel_xy_l2</code></td>
+            <td>惩罚 roll / pitch 角速度</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>joint_vel</code></td>
+            <td class="neg">−0.001</td>
+            <td><code>joint_vel_l2</code></td>
+            <td>关节别转太快</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>joint_acc</code></td>
+            <td class="neg">−2.5e-7</td>
+            <td><code>joint_acc_l2</code></td>
+            <td>关节别抖</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>action_rate</code></td>
+            <td class="neg">−0.05</td>
+            <td><code>action_rate_l2</code></td>
+            <td>动作别一帧一变</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>dof_pos_limits</code></td>
+            <td class="neg">−5.0</td>
+            <td><code>joint_pos_limits</code></td>
+            <td>别顶软限位</td>
+          </tr>
+          <tr>
+            <td>正则</td>
+            <td><code>energy</code></td>
+            <td class="neg">−2e-5</td>
+            <td><code>energy</code></td>
+            <td>省力矩 × 速度</td>
+          </tr>
+          <tr>
+            <td>姿态</td>
+            <td><code>joint_deviation_arms</code></td>
+            <td class="neg">−0.1</td>
+            <td><code>joint_deviation_l1</code></td>
+            <td>手臂靠近默认姿态</td>
+          </tr>
+          <tr>
+            <td>姿态</td>
+            <td><code>joint_deviation_waists</code></td>
+            <td class="neg">−1.0</td>
+            <td><code>joint_deviation_l1</code></td>
+            <td>腰别乱扭</td>
+          </tr>
+          <tr>
+            <td>姿态</td>
+            <td><code>joint_deviation_legs</code></td>
+            <td class="neg">−1.0</td>
+            <td><code>joint_deviation_l1</code></td>
+            <td>髋 roll/yaw 靠近默认</td>
+          </tr>
+          <tr>
+            <td>机身</td>
+            <td><code>flat_orientation_l2</code></td>
+            <td class="neg">−5.0</td>
+            <td><code>flat_orientation_l2</code></td>
+            <td>躯干尽量水平</td>
+          </tr>
+          <tr>
+            <td>机身</td>
+            <td><code>base_height</code></td>
+            <td class="neg">−10</td>
+            <td><code>base_height_l2</code></td>
+            <td>基座高度贴近 0.78 m</td>
+          </tr>
+          <tr>
+            <td>脚</td>
+            <td><code>gait</code></td>
+            <td class="pos">+0.5</td>
+            <td><code>feet_gait</code></td>
+            <td>左右脚按 0.8 s 周期交替</td>
+          </tr>
+          <tr>
+            <td>脚</td>
+            <td><code>feet_slide</code></td>
+            <td class="neg">−0.2</td>
+            <td><code>feet_slide</code></td>
+            <td>着地时别打滑</td>
+          </tr>
+          <tr>
+            <td>脚</td>
+            <td><code>feet_clearance</code></td>
+            <td class="pos">+1.0</td>
+            <td><code>foot_clearance_reward</code></td>
+            <td>摆动脚抬到约 0.1 m</td>
+          </tr>
+          <tr>
+            <td>接触</td>
+            <td><code>undesired_contacts</code></td>
+            <td class="neg">−1</td>
+            <td><code>undesired_contacts</code></td>
+            <td>除脚踝外别碰地</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="task">
+      <h2>3. 任务项：让它按指令走</h2>
+      <p>速度指令来自 <code>commands.base_velocity</code>，三维是 <code>(vx, vy, yaw_rate)</code>。跟踪用指数核，误差为 0 时奖励为 1，差得越大趋近 0，不会把总奖励打爆。</p>
+
+      <article class="card">
+        <h4>track_lin_vel_xy <span class="tag tag-r">+1.0</span> <span class="tag tag-t">主任务</span></h4>
+        <p class="meta">Isaac Lab · <code>isaaclab_tasks/.../velocity/mdp/rewards.py</code></p>
+        <div class="formula">r = exp( − || v_xy_cmd − v_xy_yaw ||² / σ² ) ，σ = √0.25 = 0.5</div>
+        <p>把世界系线速度旋到<strong>只保留 yaw 的水平机体平面</strong>（忽略 roll/pitch），再和指令的前进 / 侧移比。完全跟上是 1，某一轴差 0.5 m/s 大约是 0.37。</p>
+        <p class="tune"><strong>怎么调：</strong>跟踪不紧 → 加大 weight 或把 <code>std</code> 变小（曲线更尖）。走得很抖但速度对了 → 别再加大这项，去加平滑惩罚。</p>
+      </article>
+
+      <article class="card">
+        <h4>track_ang_vel_z <span class="tag tag-r">+0.5</span></h4>
+        <p class="meta">Isaac Lab · <code>isaaclab/envs/mdp/rewards.py</code> · 机体坐标系 yaw 角速度</p>
+        <div class="formula">r = exp( − (ωz_cmd − ωz_body)² / σ² ) ，σ = 0.5</div>
+        <p>权重是线速度跟踪的一半，转向比走直线次要。若转弯总跟不上，先加这项，而不是加线速度项。</p>
+      </article>
+
+      <article class="card">
+        <h4>alive <span class="tag tag-r">+0.15</span></h4>
+        <p class="meta">Isaac Lab · <code>is_alive</code></p>
+        <div class="formula">r = 1  （未 terminate）;  0  （已倒下 / 高度过低 / 姿态过差）</div>
+        <p>每活一步给一点分，避免策略为了某条高分惩罚去主动摔跤结束回合。终止条件在 <code>TerminationsCfg</code>：超时、高度 &lt; 0.2 m、倾角过大。</p>
+      </article>
+    </section>
+
+    <section id="reg">
+      <h2>4. 正则项：让动作平滑、省力</h2>
+      <p>这些项的 <code>func</code> 都是越大越差的正数，靠<strong>负权重</strong>变成惩罚。权重数量级差很大，是因为原始量纲不同（加速度平方会非常大）。</p>
+
+      <article class="card">
+        <h4>base_linear_velocity <span class="tag tag-p">−2.0</span></h4>
+        <div class="formula">func = (v_z_body)²</div>
+        <p>惩罚基座在机体 z 方向的速度，抑制蹦跳、蹲起。想让它更会上下适应地形，把绝对值调小。</p>
+      </article>
+
+      <article class="card">
+        <h4>base_angular_velocity <span class="tag tag-p">−0.05</span></h4>
+        <div class="formula">func = ωx² + ωy²　（机体坐标系）</div>
+        <p>惩罚左右摇、前后点头。太狠会走得过僵。</p>
+      </article>
+
+      <article class="card">
+        <h4>joint_vel / joint_acc / action_rate <span class="tag tag-p">−0.001 / −2.5e-7 / −0.05</span></h4>
+        <div class="formula">Σ q̇²　　Σ q̈²　　Σ (a_t − a_{t-1})²</div>
+        <p>
+          三层平滑：关节速度、关节加速度、策略输出变化率。
+          真机抖动优先看 <code>action_rate</code>；仿真里关节疯转看 <code>joint_vel</code> / <code>joint_acc</code>。
+          <code>joint_acc</code> 权重极小是因为加速度平方数值很大。
+        </p>
+      </article>
+
+      <article class="card">
+        <h4>dof_pos_limits <span class="tag tag-p">−5.0</span></h4>
+        <div class="formula">超出 soft joint limit 的部分取绝对值再求和</div>
+        <p>只在靠近/越过软限位时才非零。权重很大，用来硬挡住“把腿拧到机械极限”。</p>
+      </article>
+
+      <article class="card">
+        <h4>energy <span class="tag tag-p">−2e-5</span></h4>
+        <p class="meta">本仓库 · <code>tasks/locomotion/mdp/rewards.py</code></p>
+        <div class="formula">func = Σ |q̇| · |τ|</div>
+        <p>近似机械功率。权重很小，是弱正则，防止为了跟踪去猛出力。真机发热、电流大时可以略加大。</p>
+      </article>
+    </section>
+
+    <section id="pose">
+      <h2>5. 姿态约束：用不到的自由度钉在默认值</h2>
+      <p>G1 有 29 个关节，走直线其实不需要手臂、腰、髋的 roll/yaw 乱摆。三项都是 <code>joint_deviation_l1</code>：</p>
+      <div class="formula">func = Σ |q − q_default|　（只对指定关节）</div>
+
+      <article class="card">
+        <h4>joint_deviation_arms <span class="tag tag-p">−0.1</span></h4>
+        <p>肩、肘、腕。权重最轻：允许手臂有一点自然摆动，但不希望乱挥。</p>
+      </article>
+      <article class="card">
+        <h4>joint_deviation_waists <span class="tag tag-p">−1.0</span></h4>
+        <p>匹配 <code>waist.*</code>。腰扭对平衡影响大，钉得比较死。若以后要教转身、侧向工作，应减小或关掉。</p>
+      </article>
+      <article class="card">
+        <h4>joint_deviation_legs <span class="tag tag-p">−1.0</span></h4>
+        <p>只钉 <code>hip_roll</code> 和 <code>hip_yaw</code>，<strong>不钉 hip_pitch / knee / ankle</strong>，否则迈不开步。想让步态更外八/内八，改默认关节角，或减小这项。</p>
+      </article>
+    </section>
+
+    <section id="body">
+      <h2>6. 机身：站直、站高</h2>
+      <article class="card">
+        <h4>flat_orientation_l2 <span class="tag tag-p">−5.0</span></h4>
+        <div class="formula">func = g_proj_x² + g_proj_y²　（投影重力在机体 xy 上）</div>
+        <p>躯干水平时投影重力只有 z，xy 为 0。权重大，摔倒倾向会被重罚。过大会导致“僵直走路”。</p>
+      </article>
+      <article class="card">
+        <h4>base_height <span class="tag tag-p">−10</span></h4>
+        <div class="formula">func = (z_root − 0.78)²</div>
+        <p>目标身高 0.78 m。当前没接 height scanner，按世界系绝对高度算，平坦地面合适。换粗糙地形时应传入 <code>sensor_cfg</code>，否则坑里会一直被罚。</p>
+      </article>
+    </section>
+
+    <section id="feet">
+      <h2>7. 脚：步态、防滑、抬脚</h2>
+
+      <article class="card">
+        <h4>gait <span class="tag tag-r">+0.5</span></h4>
+        <p class="meta">本仓库 · <code>feet_gait</code> · 脚踝 roll 接触力</p>
+        <div class="formula">
+          period = 0.8 s，offset = [0.0, 0.5]（左右差半拍）<br />
+          phase &lt; 0.55 → 期望着地，否则期望腾空<br />
+          每只脚相位与接触一致则 +1；指令范数 ≤ 0.1 时整项为 0
+        </div>
+        <p>强制近似“走步”而不是双脚拖地滑行。静止指令时不给步态分，避免原地踏步刷分。改步频改 <code>period</code>；想更接近跑步可减小 <code>threshold</code>（缩短支撑相）。</p>
+      </article>
+
+      <article class="card">
+        <h4>feet_slide <span class="tag tag-p">−0.2</span></h4>
+        <div class="formula">接触力 &gt; 1 N 时，累加脚的水平速度模长</div>
+        <p>只罚着地还在滑的脚。真机迈步发飘、脚底打滑时加大。</p>
+      </article>
+
+      <article class="card">
+        <h4>feet_clearance <span class="tag tag-r">+1.0</span></h4>
+        <p class="meta">本仓库 · <code>foot_clearance_reward</code></p>
+        <div class="formula">
+          e = Σ (z_foot − 0.1)² · tanh(2 · ||v_xy_foot||)<br />
+          r = exp(−e / 0.05)
+        </div>
+        <p>脚在水平方向动得越快，越要求高度靠近 10 cm；几乎不动的支撑脚这项接近 1，不强迫支撑脚抬起来。绊脚、擦地就加大 weight 或略提高 <code>target_height</code>。</p>
+      </article>
+    </section>
+
+    <section id="other">
+      <h2>8. 接触：除了脚，别碰地</h2>
+      <article class="card">
+        <h4>undesired_contacts <span class="tag tag-p">−1</span></h4>
+        <div class="formula">body_names = (?!.*ankle.*).*　即排除脚踝；力 &gt; 1 N 计一次碰撞，按数量求和</div>
+        <p>膝盖、手、躯干蹭地都会被罚。手扶膝盖、跪地这类行为会被压掉。若以后要爬、撑地，必须改这组 body 过滤。</p>
+      </article>
+    </section>
+
+    <section id="edit">
+      <h2>9. 以后自己怎么调、怎么加</h2>
+      <h3>只改现有项</h3>
+      <ol class="howto">
+        <li>打开 <code>velocity_env_cfg.py</code> 的 <code>RewardsCfg</code>。</li>
+        <li>改 <code>weight</code>：鼓励加大正数，惩罚加大负数的绝对值；设 <code>0.0</code> 等于关掉。</li>
+        <li>改 <code>params</code>：跟踪松紧改 <code>std</code>，步态改 <code>period/offset/threshold</code>，身高改 <code>target_height</code>，约束哪些关节改 <code>SceneEntityCfg.joint_names</code>。</li>
+        <li>看 TensorBoard <code>Episode_Reward/&lt;配置名&gt;</code>。某项长期贴零 = 太容易或没触发；爆炸变负 = 权重相对其它项太大。</li>
+      </ol>
+
+      <h3>加一条新奖励</h3>
+      <ol class="howto">
+        <li>在 <code>tasks/locomotion/mdp/rewards.py</code> 写函数，签名必须是 <code>(env, ...) -&gt; Tensor[num_envs]</code>，返回<strong>未乘权重</strong>的原始值（通常设计成非负，再用正/负 weight 决定奖或罚）。</li>
+        <li><code>mdp/__init__.py</code> 已经 <code>from .rewards import *</code>，函数名会自动出现在 <code>mdp.你的函数</code>。</li>
+        <li>在 <code>RewardsCfg</code> 加一项 <code>RewTerm(func=..., weight=..., params={...})</code>。</li>
+        <li>需要接触力 / 特定连杆时，用 <code>SceneEntityCfg("contact_forces", body_names=...)</code> 或 <code>SceneEntityCfg("robot", joint_names=...)</code>。</li>
+      </ol>
+      <pre>def my_reward(env, scale: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")):
+    asset = env.scene[asset_cfg.name]
+    # 返回 shape = (num_envs,)
+    return scale * torch.ones(env.num_envs, device=env.device)
+
+# RewardsCfg 里：
+my_term = RewTerm(func=mdp.my_reward, weight=0.1, params={"scale": 1.0})</pre>
+
+      <h3>本仓库里已经写好、但当前没启用的函数</h3>
+      <p>可以直接拿来挂 <code>RewTerm</code>，不必从零写：</p>
+      <table>
+        <thead>
+          <tr><th>函数</th><th>文件</th><th>适合拿来做什么</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>stand_still</code></td><td>本仓库 rewards.py</td><td>指令接近 0 时把关节拉回默认，减少原地乱抖</td></tr>
+          <tr><td><code>feet_contact_without_cmd</code></td><td>同上</td><td>静止时鼓励双脚着地</td></tr>
+          <tr><td><code>feet_too_near</code></td><td>同上</td><td>两脚过近惩罚，防交叉腿</td></tr>
+          <tr><td><code>feet_stumble</code></td><td>同上</td><td>脚踢到竖直面</td></tr>
+          <tr><td><code>air_time_variance_penalty</code></td><td>同上</td><td>左右脚腾空时间不一致</td></tr>
+          <tr><td><code>joint_mirror</code></td><td>同上</td><td>左右关节对称</td></tr>
+          <tr><td><code>feet_air_time</code> / <code>feet_air_time_positive_biped</code></td><td>Isaac Lab</td><td>用腾空时间塑造步态，可替代或辅助 <code>gait</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>调权重时的经验顺序</h3>
+      <ol class="howto">
+        <li>先保证 <code>track_*</code> 能升：任务项太弱，正则再漂亮也不会走路。</li>
+        <li>再开 <code>gait</code> + <code>feet_clearance</code> + <code>feet_slide</code>：把“滑行”变成“迈步”。</li>
+        <li>摔倒、跪地：<code>flat_orientation</code>、<code>base_height</code>、<code>undesired_contacts</code>、<code>alive</code>。</li>
+        <li>最后才加 smoothness / energy：过早加大会学不会走。</li>
+        <li>一次只改 1～2 个 weight，并看对应 <code>Episode_Reward</code> 曲线，避免多项互相抵消。</li>
+      </ol>
+    </section>
+
+    <footer>
+      源配置：<code>source/unitree_rl_lab/unitree_rl_lab/tasks/locomotion/robots/g1/29dof/velocity_env_cfg.py</code> · <code>class RewardsCfg</code><br />
+      本仓库函数：<code>tasks/locomotion/mdp/rewards.py</code> · Isaac Lab 通用函数：<code>isaaclab/envs/mdp/rewards.py</code>
+    </footer>
+  </div>
+</body>
+</html>

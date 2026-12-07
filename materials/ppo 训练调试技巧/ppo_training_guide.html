@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PPO 课堂讲义 · 从高等数学到 G1 29DoF 训练</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});"></script>
+  <style>
+    :root {
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --paper: #f4efe6;
+      --card: #fffdf8;
+      --line: #d9d0c1;
+      --accent: #c45c26;
+      --task: #1d4e89;
+      --task-bg: #e8f0f8;
+      --reward: #1f6b45;
+      --reward-bg: #e6f4ec;
+      --penalty: #a33b2a;
+      --penalty-bg: #fbecea;
+      --math: #5b2d8e;
+      --math-bg: #f3ecf8;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "IBM Plex Sans", sans-serif;
+      line-height: 1.7;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 40px 24px 110px; }
+    header {
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 22px;
+      margin-bottom: 28px;
+    }
+    .kicker {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 8px;
+    }
+    h1 {
+      font-family: "Source Serif 4", serif;
+      font-size: 32px;
+      font-weight: 600;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    header p { margin: 0 0 8px; color: var(--muted); }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 22px 0 4px;
+    }
+    nav a {
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12.5px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      padding: 5px 9px;
+      border-radius: 999px;
+    }
+    nav a:hover { border-color: var(--ink); }
+    h2 {
+      font-family: "Source Serif 4", serif;
+      font-size: 26px;
+      margin: 56px 0 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      line-height: 1.3;
+    }
+    h3 { font-size: 18px; margin: 32px 0 10px; }
+    h4 { font-size: 15.5px; margin: 22px 0 8px; }
+    p, li { font-size: 15.5px; }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 22px; }
+    li { margin: 6px 0; }
+    code, .mono {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.9em;
+    }
+    a { color: var(--task); }
+    .say, .q, .plain, .why, .codeptr, .warn {
+      padding: 13px 15px;
+      font-size: 14.5px;
+      margin: 14px 0 18px;
+    }
+    .say { background: #fff7ea; border: 1px solid #efd8b4; }
+    .q { background: var(--math-bg); border: 1px solid #d8c6ea; }
+    .q strong { color: var(--math); }
+    .plain { background: var(--reward-bg); border: 1px solid #b7d7c3; }
+    .plain strong { color: var(--reward); }
+    .why { background: var(--task-bg); border: 1px solid #c5d6ea; }
+    .why strong { color: var(--task); }
+    .codeptr { background: #f3ead9; border: 1px solid var(--line); }
+    .warn { background: var(--penalty-bg); border: 1px solid #e8c4bc; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      font-size: 13.5px;
+      margin: 12px 0 22px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      background: #efe8db;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 16px 18px;
+      margin: 0 0 16px;
+    }
+    .katex-display { margin: 16px 0 20px; overflow-x: auto; overflow-y: hidden; }
+    pre {
+      background: #211e1a;
+      color: #f3ead9;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin: 12px 0 20px;
+    }
+    .proof {
+      background: var(--card);
+      border-left: 4px solid var(--math);
+      padding: 4px 16px 8px;
+      margin: 14px 0 20px;
+    }
+    .proof > p:first-child { color: var(--math); font-size: 13px; letter-spacing: 0.04em; margin-top: 12px; }
+    .num {
+      background: #efe8db;
+      padding: 12px 14px;
+      margin: 12px 0 18px;
+      font-size: 14.5px;
+    }
+    footer {
+      margin-top: 52px;
+      color: var(--muted);
+      font-size: 13px;
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="kicker">课堂讲义 · 高等数学足够 · 不需要先会强化学习</p>
+      <h1>PPO 是怎么来的，以及 G1 29DoF 运控是怎么训的</h1>
+      <p>
+        这份讲义假设你会一点微积分（求导、链式法则、积分号下求导）和一点概率
+        （密度、期望、正态分布）。不假设你学过强化学习。
+      </p>
+      <p>
+        我会按「老师在黑板上推」的方式写：先讲我们卡在哪，再一步步推出公式，
+        每推出一块就用大白话再说一遍，然后指到这套 Unitree 代码里它变成了哪几行。
+      </p>
+    </header>
+
+    <nav>
+      <a href="#ch0">怎么读</a>
+      <a href="#ch1">要学什么</a>
+      <a href="#ch2">MDP</a>
+      <a href="#ch3">目标函数</a>
+      <a href="#ch4">高斯策略</a>
+      <a href="#ch5">不可微</a>
+      <a href="#ch6">策略梯度</a>
+      <a href="#ch7">回报到走</a>
+      <a href="#ch8">方差</a>
+      <a href="#ch9">基线</a>
+      <a href="#ch10">VQA</a>
+      <a href="#ch11">TD</a>
+      <a href="#ch12">GAE</a>
+      <a href="#ch13">IS</a>
+      <a href="#ch14">clip</a>
+      <a href="#ch15">其余损失</a>
+      <a href="#ch16">反传</a>
+      <a href="#ch17">G1</a>
+      <a href="#ch18">step</a>
+      <a href="#ch19">iteration</a>
+      <a href="#ch20">其余</a>
+    </nav>
+
+    <!-- ========== 0 ========== -->
+    <section id="ch0">
+      <h2>第 0 讲：这份讲义怎么读</h2>
+      <p>
+        强化学习论文喜欢一上来写 $J(\theta)=\mathbb{E}_{\tau\sim\pi_\theta}[\sum\gamma^t r_t]$，
+        然后说「由策略梯度定理」。对没推过的人，这等于没讲。
+      </p>
+      <p>
+        我们换一条路。先承认一件事：<strong>我们不会手写 G1 的走路控制器</strong>。
+        29 个关节、接触力、摩擦、推搡，微分方程能写，但你写不出「怎样的关节角序列叫走得好」。
+        于是改成：先随便走，走完打分，再根据分数改「下次怎么走的概率」。
+        PPO 就是把「根据分数改概率」这件事，做成一个数值上稳定、能在 GPU 上跑的算法。
+      </p>
+      <p>读的时候抓住三句就行，后面所有公式都在给这三句提供依据：</p>
+      <ol>
+        <li>好动作的概率应该变大，坏动作的概率应该变小。</li>
+        <li>「好坏」不能看这一帧的分数，要看从这一帧起往后还能拿到多少分。</li>
+        <li>一次不能改太猛，否则新策略跑到从未见过的动作区，后面的分数就不可信了。</li>
+      </ol>
+      <p>
+        本仓库对应的任务叫 <code>Unitree-G1-29dof-Velocity</code>：
+        给机器人一个速度指令 $(v_x,v_y,\omega_z)$，让它按这个速度走，并且尽量像人、省劲、不摔。
+        训练入口是 <code>scripts/rsl_rl/train.py</code>，算法是 RSL-RL 里的 PPO。
+      </p>
+    </section>
+
+    <!-- ========== 1 ========== -->
+    <section id="ch1">
+      <h2>第 1 讲：我们到底要学一个什么东西</h2>
+      <p>
+        忘掉「神经网络」三个字一会儿。先问：一个会走路的控制器，输入输出是什么？
+      </p>
+      <p>
+        真机上你能读到的，大致是：陀螺仪角速度、由 IMU 推出来的重力方向、29 个关节角和关节速度、
+        以及操作员给的速度指令。你要往电机里送的，是 29 个目标关节角（底层再由 PD 变成力矩）。
+      </p>
+      <p>
+        所以控制器是一个函数
+      </p>
+      $$
+      a = \mu(s)
+      $$
+      <p>
+        $s$ 是上面那些传感器读数拼起来的向量，$a\in\mathbb{R}^{29}$ 是这一拍要输出的关节位置残差。
+        如果这个函数已经完美，事情就结束了。问题是我们不知道 $\mu$。
+      </p>
+      <p>
+        一种做法是找人示范，做模仿学习。本任务不是这条路。我们只有一个打分器：仿真里每走 20 毫秒，
+        就根据「跟没跟上速度、晃不晃、费不费电、摔没摔」算出一个实数 $r$。
+        控制器的好坏，定义为它长期拿到的分数高不高。
+      </p>
+      <p>
+        但如果我们让 $a=\mu(s)$ 是确定的，训练会立刻卡住：同一个姿态永远走出同一条轨迹，
+        你根本不知道「把左髋再抬 3 度会不会更好」。所以训练时必须主动加随机性。
+        我们不学一个函数 $\mu(s)$，而学一个<strong>条件概率分布</strong>
+      </p>
+      $$
+      \pi_\theta(a\mid s)
+      $$
+      <p>
+        读作：在状态 $s$ 下，动作 $a$ 出现的概率密度。$\theta$ 是分布的参数，也就是神经网络的权重。
+        训练结束后部署，再把随机性拿掉，只用分布的均值 $\mu_\theta(s)$。
+      </p>
+      <div class="plain">
+        <strong>人话。</strong>
+        策略不是「看见这个姿态就输出这个角度」，而是「看见这个姿态，在这些角度附近掷骰子」。
+        骰子的中心和散度由 $\theta$ 决定。PPO 负责根据后来的分数，轻轻挪动骰子的中心。
+      </div>
+    </section>
+
+    <!-- ========== 2 ========== -->
+    <section id="ch2">
+      <h2>第 2 讲：把走路写成 MDP——每个符号都对着机器人讲</h2>
+      <p>
+        马尔可夫决策过程听着吓人，内容只有五样东西：$(\mathcal{S},\mathcal{A},P,R,\gamma)$。
+        我们一个一个对着 G1 翻译。
+      </p>
+
+      <h3>2.1 状态 $s\in\mathcal{S}$</h3>
+      <p>
+        状态应当满足：<strong>知道现在的 $s$，再知道我做了什么 $a$，未来的统计规律就确定了</strong>。
+        这叫马尔可夫性。严格说，机器人的完整状态还包括地面每一处的微小变形、电机温度。
+        我们拿不到，就用「真机能测的量 + 短历史」去近似。
+      </p>
+      <p>本项目里其实有两份状态，原因下一章会讲，这里先记住长什么样：</p>
+      <ul>
+        <li>
+          给策略看的 $s^{\mathrm{act}}$：角速度 3 维、投影重力 3 维、速度指令 3 维、
+          相对关节角 29、相对关节速度 29、上一拍动作 29。一帧 96 维，再拼最近 5 帧，一共 480 维。
+        </li>
+        <li>
+          给价值网络看的 $s^{\mathrm{cri}}$：上面全部，再加机体线速度 3 维。一帧 99 维，×5 = 495 维。
+        </li>
+      </ul>
+      <p>
+        为什么要 5 帧：单看这一瞬间的关节角，你分不清「脚刚离地」还是「脚马上落地」。
+        连续 5 帧（0.1 秒）把趋势露出来。这是在用历史修补「观测不是严格马尔可夫」的缺口。
+      </p>
+
+      <h3>2.2 动作 $a\in\mathcal{A}$</h3>
+      <p>
+        $a\in\mathbb{R}^{29}$，每个分量对应一个关节。它<strong>不是</strong>力矩，也<strong>不是</strong>绝对关节角。
+        代码做的是
+      </p>
+      $$
+      q^\star = q_0 + 0.25\, a
+      $$
+      <p>
+        $q_0$ 是默认站立姿态（微屈膝、手臂自然放下，写在 <code>UNITREE_G1_29DOF_CFG</code> 里）。
+        $0.25$ 是弧度制的缩放：网络输出 $a_i=1$，对应那个关节只偏离默认角 $0.25$ 弧度，大约 $14^\circ$。
+      </p>
+      <p>
+        仿真每个物理子步再用 PD 把当前角 $q$ 拉向 $q^\star$：
+      </p>
+      $$
+      \tau = K_p(q^\star-q)-K_d\dot q
+      $$
+      <div class="why">
+        <strong>为什么绕这么一下，不直接出力矩？</strong>
+        真机上你也是「位置目标 + PD」，不是「神经网络直连电流环」。
+        训练和部署用同一套接口，仿真里学到的 $\mu_\theta$ 才能搬到实机。
+        残差加在 $q_0$ 上，是因为随机初始化的网络输出大约在 0 附近，机器人先站着，再慢慢学会迈腿；
+        如果学绝对角度，初期随机输出会让腿劈到限位。
+      </div>
+
+      <h3>2.3 转移 $P(s_{t+1}\mid s_t,a_t)$</h3>
+      <p>
+        这就是物理。策略每 20 ms 换一次 $q^\star$，仿真内部用 5 ms 的步长跑 4 次 PhysX
+        （<code>sim.dt=0.005</code>，<code>decimation=4</code>）。
+        脚和地怎么撞、摩擦多大、有没有被推，全在 $P$ 里。
+      </p>
+      <p>
+        $P$ 对我们是黑盒：能采样（让仿真往前走），不能求导（接触是突变，摩擦是互补问题）。
+        后面推策略梯度时，<strong>$P$ 会出现在期望的采样里，但不会出现在梯度公式里</strong>。
+        这是整套方法能成立的前提，我们推到那一步会再指出来。
+      </p>
+
+      <h3>2.4 奖励 $R$</h3>
+      <p>
+        每一步环境给你一个实数 $r_t$。本项目里它是大约 18 项的加权和，再乘上 $\Delta t=0.02$：
+      </p>
+      $$
+      r_t = 0.02\sum_i w_i f_i(s_t,a_t,s_{t+1})
+      $$
+      <p>
+        正权重：跟上水平速度、跟上转向、活着、按 0.8 秒周期交替踩地、摆动腿抬到约 10 cm。
+        负权重：竖直乱跳、机身乱转、关节猛加速、动作一帧变太多、费电、超关节限位、歪着走、高度不对、脚打滑、膝盖手肘蹭地。
+      </p>
+      <p>
+        乘 $0.02$ 的原因很具体：如果你以后把控制频率从 50 Hz 改成 100 Hz，一步变短，
+        但同一段物理时间里步数变多。乘 $\Delta t$ 之后，1 秒内累加的奖励尺度差不多，PPO 的超参不用重调。
+      </p>
+      <p>
+        奖励每一项的公式见同目录 <a href="./rewards_guide.html">RewardsCfg 手册</a>。
+        对算法而言，你只需要把 $r_t$ 当成「这一拍有多讨人喜欢」的标量。
+        PPO 完全不知道「走路」两个字，它只看见这个数。
+      </p>
+
+      <h3>2.5 折扣 $\gamma$</h3>
+      <p>
+        如果目标是把从现在到无穷远的奖励全加起来，有两个麻烦：一是无穷级数可能发散，
+        二是 10 秒之后摔不摔，不该和「这一步该不该迈左腿」负同等责任。
+        于是定义折扣回报
+      </p>
+      $$
+      G_t = r_t + \gamma r_{t+1} + \gamma^2 r_{t+2} + \cdots = \sum_{k=0}^{\infty}\gamma^k r_{t+k}
+      $$
+      <p>
+        $\gamma\in[0,1)$。本配置 $\gamma=0.99$。它的含义可以用等比级数看出来：
+        若每步奖励都是常数 $c$，则
+      </p>
+      $$
+      G = \frac{c}{1-\gamma}
+      $$
+      <p>
+        $1/(1-0.99)=100$ 步。每步 20 ms，大约 <strong>2 秒</strong>。
+        也就是说，策略做决定时，主要看着未来两秒的分数。对走路这正好：
+        一个步态周期 0.8 秒，看两秒能看见两三个周期；又不必把 20 秒后的随机推搡算进当前这一迈。
+      </p>
+    </section>
+
+    <!-- ========== 3 ========== -->
+    <section id="ch3">
+      <h2>第 3 讲：目标函数——我们要最大化的到底是哪个期望</h2>
+      <p>
+        一次完整的交互叫一条轨迹
+      </p>
+      $$
+      \tau=(s_0,a_0,r_0,s_1,a_1,r_1,\ldots,s_{T-1},a_{T-1},r_{T-1})
+      $$
+      <p>
+        它怎么产生？先有个初始状态分布 $p(s_0)$（本项目里是随机位置、随机朝向、默认站立角）。
+        然后循环：用策略抽动作，用物理走一步，拿奖励。轨迹的概率密度因此可以写成
+      </p>
+      $$
+      p_\theta(\tau)=p(s_0)\prod_{t=0}^{T-1}\pi_\theta(a_t\mid s_t)\,P(s_{t+1}\mid s_t,a_t)
+      $$
+      <p>
+        请盯着看：$\theta$ 只出现在 $\pi_\theta$ 里。$p(s_0)$ 和物理 $P$ 都不含 $\theta$。
+        这是后面「梯度里没有物理」的根源。
+      </p>
+      <p>一条轨迹的分数是折扣回报（从 $t=0$ 计）</p>
+      $$
+      R(\tau)=\sum_{t=0}^{T-1}\gamma^t r_t
+      $$
+      <p>策略的好坏，是所有可能轨迹上的平均分数：</p>
+      $$
+      J(\theta)=\mathbb{E}_{\tau\sim p_\theta}\big[R(\tau)\big]
+      =\int p_\theta(\tau)\,R(\tau)\,d\tau
+      $$
+      <div class="say">
+        期望这两个字在这里不是客套。同一套参数 $\theta$，因为策略在掷骰子、物理有接触噪声、
+        4096 个环境的摩擦和指令都不同，走出的 $\tau$ 每次都不一样。$J(\theta)$ 是这些随机结果的平均。
+        我们要找的是让这个平均尽可能大的 $\theta$。
+      </div>
+      <p>
+        如果 $J(\theta)$ 能对 $\theta$ 求导，我们就可以做梯度上升
+      </p>
+      $$
+      \theta \leftarrow \theta + \alpha\nabla_\theta J(\theta)
+      $$
+      <p>
+        整份讲义剩下的篇幅，几乎都在回答：<strong>$\nabla J$ 怎么在不能对物理求导的前提下算出来，
+        而且算得足够稳，稳到能拿去更新一个几百万参数的网络。</strong>
+      </p>
+    </section>
+
+    <!-- ========== 4 ========== -->
+    <section id="ch4">
+      <h2>第 4 讲：高斯策略——把「掷骰子」写成可以求导的公式</h2>
+      <p>
+        本项目的 Actor 是一个 MLP：输入 480 维观测，输出 29 维均值 $\mu_\theta(s)$。
+        另外还有 29 个可学习的标准差 $\sigma\in\mathbb{R}^{29}_{&gt;0}$，
+        它们<strong>不随状态变</strong>（代码里 <code>noise_std_type="scalar"</code>，
+        <code>std</code> 是 <code>nn.Parameter</code>，初始全是 1）。
+        各关节独立，所以
+      </p>
+      $$
+      \pi_\theta(a\mid s)
+      =\prod_{i=1}^{29}
+      \frac{1}{\sqrt{2\pi}\,\sigma_i}
+      \exp\!\left(-\frac{(a_i-\mu_{\theta,i}(s))^2}{2\sigma_i^2}\right)
+      $$
+      <p>对两边取对数。乘积变求和，指数里的东西掉下来：</p>
+
+      <div class="proof">
+        <p>推导 · 高斯的对数概率</p>
+        <p>先看一维。$a\sim\mathcal{N}(\mu,\sigma^2)$ 的密度是</p>
+        $$
+        p(a)=\frac{1}{\sqrt{2\pi}\sigma}\exp\left(-\frac{(a-\mu)^2}{2\sigma^2}\right)
+        $$
+        <p>取自然对数：</p>
+        $$
+        \log p(a)
+        =-\log(\sqrt{2\pi}\sigma)-\frac{(a-\mu)^2}{2\sigma^2}
+        =-\tfrac12\log(2\pi\sigma^2)-\frac{(a-\mu)^2}{2\sigma^2}
+        $$
+        <p>29 维独立，对数相加：</p>
+        $$
+        \log\pi_\theta(a\mid s)
+        =-\sum_{i=1}^{29}\left[
+          \tfrac12\log(2\pi\sigma_i^2)+\frac{(a_i-\mu_{\theta,i}(s))^2}{2\sigma_i^2}
+        \right]
+        $$
+      </div>
+
+      <p>
+        代码里没有手写这个式子，而是 <code>Normal(mean, std).log_prob(actions).sum(dim=-1)</code>。
+        对 29 维求和之后，才得到「这一个动作向量」的标量对数概率。后面 PPO 的比率用的就是它。
+      </p>
+      <p>
+        采样时：$a=\mu_\theta(s)+\sigma\odot\varepsilon$，其中 $\varepsilon_i\sim\mathcal{N}(0,1)$。
+        这叫重参数化，但 PPO 的策略梯度并不走这条路——它走的是对 $\log\pi$ 求导，
+        采样本身用 <code>detach</code> 切断了。原因我们推完策略梯度就明白：
+        需要的是 $\nabla_\theta\log\pi_\theta(a\mid s)$，在已经抽好的 $a$ 上求。
+      </p>
+      <p>以后还会用到高斯的熵。一维正态分布的熵是常数：</p>
+      $$
+      H[\mathcal{N}(\mu,\sigma^2)]
+      =\tfrac12\log(2\pi e\sigma^2)
+      $$
+      <p>
+        它居然不含 $\mu$。意思是：骰子中心在哪，不影响「有多乱」；只有 $\sigma$ 决定乱的程度。
+        29 维独立则求和。本项目用熵奖励防止 $\sigma$ 被压到 0。
+      </p>
+    </section>
+
+    <!-- ========== 5 ========== -->
+    <section id="ch5">
+      <h2>第 5 讲：为什么不能对 $J$ 直接反传</h2>
+      <p>
+        你可能想：轨迹是一步步算出来的，$r_t$ 是 $s_t,a_t$ 的函数，$a_t=\mu_\theta(s_t)+\cdots$，
+        那 $R(\tau)$ 对 $\theta$ 用链式法则不就完了？这叫「通过环境反传」，在可微仿真里有人做。
+      </p>
+      <p>对本任务它行不通，原因有三层：</p>
+      <ol>
+        <li>
+          接触。脚碰地的一瞬间，力从 0 跳到很大。这个映射几乎处处不可微，或者梯度是 0/无穷的脉冲。
+        </li>
+        <li>
+          奖励里有很多不可微判断：是否接触、是否超时、是否倾角超 0.8。
+        </li>
+        <li>
+          即使强行用可微物理，梯度会沿着 1000 步（20 秒）回传，数值上必炸或必消失。
+        </li>
+      </ol>
+      <p>
+        所以我们需要一种梯度：<strong>只对「我怎么掷骰子」求导，不对「骰子掷完之后世界怎么演化」求导。</strong>
+        这就是策略梯度。下面开始推，中间不跳步。
+      </p>
+    </section>
+
+    <!-- ========== 6 ========== -->
+    <section id="ch6">
+      <h2>第 6 讲：策略梯度定理——从积分推到「用对数概率加权回报」</h2>
+      <p>目标函数再写一遍：</p>
+      $$
+      J(\theta)=\int p_\theta(\tau)\,R(\tau)\,d\tau
+      $$
+      <p>
+        $R(\tau)$ 是轨迹走完之后算出来的数。在这个积分表达式里，它不显式含 $\theta$；
+        $\theta$ 只通过「哪些轨迹更常出现」进入 $J$。因此求导可以进积分号（在通常的正则条件下）：
+      </p>
+      $$
+      \nabla_\theta J(\theta)=\int \nabla_\theta p_\theta(\tau)\,R(\tau)\,d\tau
+      $$
+      <p>
+        现在卡在 $\nabla p$ 上。密度对参数的导数不好采样——你没法「采样一个梯度」。
+        关键恒等式来了，大学微积分就够：
+      </p>
+
+      <div class="proof">
+        <p>推导 · 对数导数技巧（log-derivative trick）</p>
+        <p>对任意处处为正的 $p(\theta)$，</p>
+        $$
+        \nabla_\theta\log p_\theta
+        =\frac{1}{p_\theta}\nabla_\theta p_\theta
+        \qquad\Longrightarrow\qquad
+        \nabla_\theta p_\theta
+        =p_\theta\,\nabla_\theta\log p_\theta
+        $$
+        <p>
+          左边是「密度的梯度」，右边是「密度乘上对数密度的梯度」。
+          代回积分：
+        </p>
+        $$
+        \nabla_\theta J
+        =\int p_\theta(\tau)\,\nabla_\theta\log p_\theta(\tau)\,R(\tau)\,d\tau
+        =\mathbb{E}_{\tau\sim p_\theta}\big[\nabla_\theta\log p_\theta(\tau)\,R(\tau)\big]
+        $$
+      </div>
+
+      <div class="plain">
+        <strong>人话。</strong>
+        目标对 $\theta$ 的导数，等于「在当前策略下采样轨迹，把这条轨迹的对数概率的梯度，乘上这条轨迹的总分」再平均。
+        总分高的轨迹，它的出现概率应该被梯度推高；总分低的，推低。
+      </div>
+
+      <p>还没完。$\log p_\theta(\tau)$ 可以拆开：</p>
+      $$
+      \log p_\theta(\tau)
+      =\log p(s_0)
+      +\sum_{t=0}^{T-1}\log\pi_\theta(a_t\mid s_t)
+      +\sum_{t=0}^{T-1}\log P(s_{t+1}\mid s_t,a_t)
+      $$
+      <p>对 $\theta$ 求导。第一项不含 $\theta$，第三项物理不含 $\theta$，于是</p>
+      $$
+      \nabla_\theta\log p_\theta(\tau)
+      =\sum_{t=0}^{T-1}\nabla_\theta\log\pi_\theta(a_t\mid s_t)
+      $$
+      <p>代入，得到策略梯度定理的第一种形式：</p>
+      $$
+      \nabla_\theta J(\theta)
+      =\mathbb{E}_{\tau\sim p_\theta}
+      \left[
+        \left(\sum_{t=0}^{T-1}\nabla_\theta\log\pi_\theta(a_t\mid s_t)\right)
+        R(\tau)
+      \right]
+      $$
+
+      <div class="q">
+        <strong>你可能问：物理 $P$ 明明影响分数，梯度里怎么没有它？</strong>
+        它在期望的下标里：$\tau\sim p_\theta$ 已经包含了「用物理去走」。
+        我们不是假装物理不存在，而是用采样代替对物理求导。
+        4096 个并行环境，就是在同时抽 4096 条这样的 $\tau$。
+      </div>
+    </section>
+
+    <!-- ========== 7 ========== -->
+    <section id="ch7">
+      <h2>第 7 讲：因果性——为什么第 $t$ 步不该为已经发生的奖励负责</h2>
+      <p>
+        上式里每一项 $\nabla\log\pi(a_t\mid s_t)$ 都乘了整条轨迹的 $R(\tau)=r_0+\gamma r_1+\cdots$。
+        这不合理：$t=100$ 才迈出的那一步，不该给 $t=0$ 时有没有跟上速度背锅。
+      </p>
+      <p>把 $R(\tau)$ 拆成「$t$ 之前」和「$t$ 及之后」：</p>
+      $$
+      R(\tau)=\underbrace{\sum_{k=0}^{t-1}\gamma^k r_k}_{\text{过去，与 }a_t\text{ 无关}}
+      +\underbrace{\sum_{k=t}^{T-1}\gamma^k r_k}_{\text{从 }t\text{ 起的未来}}
+      $$
+      <p>我们要证明：过去那截乘到 $\nabla\log\pi(a_t\mid s_t)$ 上，期望是 0，可以丢掉。</p>
+
+      <div class="proof">
+        <p>推导 · 过去的奖励是合法基线</p>
+        <p>
+          固定到时刻 $t$ 为止的历史 $h_t=(s_0,a_0,\ldots,s_t)$。
+          过去的折扣奖励 $B_t=\sum_{k&lt;t}\gamma^k r_k$ 由 $h_t$ 完全决定，不含 $a_t$。
+          条件期望
+        </p>
+        $$
+        \mathbb{E}\big[\nabla_\theta\log\pi_\theta(a_t\mid s_t)\,B_t \,\big|\, h_t\big]
+        =B_t\int \nabla_\theta\pi_\theta(a_t\mid s_t)\,da_t
+        $$
+        <p>
+          最后一步用了 $\nabla\log\pi=(1/\pi)\nabla\pi$，所以 $\pi\cdot\nabla\log\pi=\nabla\pi$。
+          积分与求导换序（密度对 $a$ 积分为 1）：
+        </p>
+        $$
+        \int\nabla_\theta\pi_\theta(a\mid s)\,da
+        =\nabla_\theta\int\pi_\theta(a\mid s)\,da
+        =\nabla_\theta 1
+        =0
+        $$
+        <p>所以过去奖励对梯度的贡献期望为 0。只留下未来：</p>
+        $$
+        \nabla_\theta J(\theta)
+        =\mathbb{E}
+        \left[
+          \sum_{t=0}^{T-1}
+          \nabla_\theta\log\pi_\theta(a_t\mid s_t)
+          \left(\sum_{k=t}^{T-1}\gamma^k r_k\right)
+        \right]
+        $$
+        <p>把未来提出一个 $\gamma^t$：</p>
+        $$
+        \sum_{k=t}^{T-1}\gamma^k r_k
+        =\gamma^t\sum_{k=t}^{T-1}\gamma^{k-t}r_k
+        =\gamma^t G_t
+        $$
+        <p>其中 $G_t=\sum_{l=0}^{T-t-1}\gamma^l r_{t+l}$ 就是第 2 讲定义的从 $t$ 出发的折扣回报。于是</p>
+        $$
+        \nabla_\theta J(\theta)
+        =\mathbb{E}
+        \left[
+          \sum_{t=0}^{T-1}
+          \gamma^t\,
+          \nabla_\theta\log\pi_\theta(a_t\mid s_t)\,
+          G_t
+        \right]
+        \tag{PG}
+        $$
+      </div>
+
+      <div class="plain">
+        <strong>人话。</strong>
+        每一步动作的对数概率，只乘「从这一步起往后的分数」。
+        这一步之后走得好，$G_t$ 大，这个动作的概率上调；之后摔了，$G_t$ 小甚至为负，下调。
+      </div>
+
+      <div class="say">
+        理论和代码有一处诚实的差别。公式 (PG) 里有 $\gamma^t$，意思是越晚的步对 $J$ 的权重越小。
+        RSL-RL 在做经验平均时，把 24 步 × 4096 环境的每一条 transition 一视同仁，
+        不再乘 $\gamma^t$。折扣已经进了 $G_t$（以及后面的 GAE）。
+        这是腿足社区的通行做法：并行采样很短（只有 24 步，0.48 秒），$\gamma^t$ 几乎还是 1，
+        丢掉它不影响，实现更干净。
+      </div>
+    </section>
+
+    <!-- ========== 8 ========== -->
+    <section id="ch8">
+      <h2>第 8 讲：REINFORCE，以及这个梯度为什么吵得要命</h2>
+      <p>
+        把 (PG) 里的期望换成「采样 $N$ 条轨迹再平均」，就是 REINFORCE：
+      </p>
+      $$
+      \nabla_\theta J
+      \;\approx\;
+      \frac{1}{N}\sum_{n=1}^{N}\sum_{t=0}^{T-1}
+      \nabla_\theta\log\pi_\theta(a_t^{(n)}\mid s_t^{(n)})\,G_t^{(n)}
+      $$
+      <p>
+        数学上这是无偏的：平均次数 $N\to\infty$，估计收敛到真梯度。
+        数值上它常常没用，因为 $G_t$ 的方差太大。
+      </p>
+      <p>用走路说清楚。假设在某一拍，策略抽到「左髋抬高一点」。此后 2 秒里可能发生：</p>
+      <ul>
+        <li>环境 A：顺利迈出去，跟上了速度，$G_t=+8$；</li>
+        <li>环境 B：同样的动作，但 1.2 秒后被随机推了一下摔倒，$G_t=-3$。</li>
+      </ul>
+      <p>
+        这个动作本身不坏，坏的是后面的推搡。可 REINFORCE 分不清：它只看见
+        「这个 $(s,a)$ 配了一个 $-3$」，于是往下调这个动作的概率。
+        下一次迭代又可能反过来。梯度在正负之间抽，网络原地抖动。
+      </p>
+      <p>
+        4096 个环境是在用大数定律压这个噪声。但还不够，因为 $G_t$ 里混了三样东西：
+      </p>
+      <ol>
+        <li>这个动作真正的好坏；</li>
+        <li>这个状态本身就容易拿高分还是低分（已经站稳 vs 已经倾斜）；</li>
+        <li>这一条轨迹后半段的运气。</li>
+      </ol>
+      <p>
+        第 2 样可以用「状态的平均水平」减掉。第 3 样可以用「多看 Critic、少看到回合结束」减掉。
+        这就是接下来两讲。
+      </p>
+    </section>
+
+    <!-- ========== 9 ========== -->
+    <section id="ch9">
+      <h2>第 9 讲：基线——为什么减掉一个只依赖状态的量，期望不变</h2>
+      <p>
+        设想：某个姿态本身就很好（已经在稳稳走路），随便输出什么，$G_t$ 都是 $+10$ 左右。
+        另一个姿态已经倾斜 30 度，$G_t$ 大概是 $-5$。
+        如果我们直接用 $G_t$ 当权重，第一种姿态下所有动作都被大力表扬，第二种都被大力批评。
+        我们真正想知道的是：<strong>在这个姿态下，这个动作比「这个姿态的平均水平」好多少。</strong>
+      </p>
+      <p>于是把 $G_t$ 换成 $G_t-b(s_t)$，其中 $b$ 只依赖状态，不依赖动作。要证明这样不偏。</p>
+
+      <div class="proof">
+        <p>推导 · 与动作无关的基线不改变梯度期望</p>
+        <p>看单独一步的贡献。条件于 $s$：</p>
+        $$
+        \mathbb{E}_{a\sim\pi_\theta(\cdot\mid s)}
+        \big[\nabla_\theta\log\pi_\theta(a\mid s)\,b(s)\big]
+        =b(s)\int \nabla_\theta\pi_\theta(a\mid s)\,da
+        =b(s)\,\nabla_\theta 1
+        =0
+        $$
+        <p>
+          和上一讲证明「过去奖励可以丢掉」是同一件事：
+          $\int\nabla\pi\,da=0$，任何乘在 $\nabla\log\pi$ 上、且不含 $a$ 的因子，期望都是 0。
+        </p>
+        <p>因此</p>
+        $$
+        \nabla_\theta J
+        =\mathbb{E}
+        \left[
+          \sum_t\gamma^t\nabla_\theta\log\pi_\theta(a_t\mid s_t)
+          \big(G_t-b(s_t)\big)
+        \right]
+        $$
+        <p>期望不变，方差通常变小——只要 $b(s)$ 和 $G_t$ 正相关。最好的选择之一就是</p>
+        $$
+        b(s)=V^{\pi}(s)=\mathbb{E}[G_t\mid s_t=s]
+        $$
+        <p>也就是「从这个状态出发，按当前策略走下去，平均能拿到的回报」。</p>
+      </div>
+
+      <div class="plain">
+        <strong>人话。</strong>
+        减 $V(s)$ 不是乱减。它像改卷子时先去掉「这道题平均分」，只看你比平均高还是低。
+        平均分本身不告诉你该表扬哪一种答法；高出平均的那种答法，才该被策略多选。
+      </div>
+    </section>
+
+    <!-- ========== 10 ========== -->
+    <section id="ch10">
+      <h2>第 10 讲：$V$、$Q$、$A$ 以及贝尔曼方程</h2>
+      <p>三个量必须分清，后面 GAE 全靠它们的关系。</p>
+
+      <h3>10.1 定义，用期望写清楚</h3>
+      $$
+      V^{\pi}(s)=\mathbb{E}_{\pi,P}\big[G_t\mid s_t=s\big]
+      $$
+      $$
+      Q^{\pi}(s,a)=\mathbb{E}_{\pi,P}\big[G_t\mid s_t=s,\,a_t=a\big]
+      $$
+      $$
+      A^{\pi}(s,a)=Q^{\pi}(s,a)-V^{\pi}(s)
+      $$
+      <p>
+        $V(s)$：站在这个姿态，还不知道下一步掷出什么动作，平均能拿多少分。<br />
+        $Q(s,a)$：站在这个姿态，并且已经决定做动作 $a$，平均能拿多少分。<br />
+        $A(s,a)$：做 $a$ 比「在这个姿态上平均地做」好多少。正的就是好动作，负的就是差动作。
+      </p>
+      <p>
+        $V$ 是 $Q$ 对动作的平均。因为 $a\sim\pi(\cdot\mid s)$：
+      </p>
+      $$
+      V^{\pi}(s)
+      =\mathbb{E}_{a\sim\pi(\cdot\mid s)}\big[Q^{\pi}(s,a)\big]
+      \qquad\Longrightarrow\qquad
+      \mathbb{E}_{a\sim\pi}\big[A^{\pi}(s,a)\big]=0
+      $$
+      <p>
+        最后一个式子要记住：在当前策略下，优势的平均是 0。
+        不可能所有动作都优于平均——否则「平均」早就被抬上去了。
+      </p>
+
+      <h3>10.2 贝尔曼方程：自己用自己表示自己</h3>
+      <p>
+        把 $G_t=r_t+\gamma G_{t+1}$ 代入 $V$ 的定义，并利用马尔可夫性：
+      </p>
+
+      <div class="proof">
+        <p>推导 · 状态价值的贝尔曼方程</p>
+        $$
+        \begin{aligned}
+        V^{\pi}(s)
+        &=\mathbb{E}\big[r_t+\gamma G_{t+1}\mid s_t=s\big]\\
+        &=\mathbb{E}\big[r_t+\gamma V^{\pi}(s_{t+1})\mid s_t=s\big]
+        \end{aligned}
+        $$
+        <p>
+          第二步成立，是因为给定 $s_{t+1}$，$G_{t+1}$ 的条件期望就是 $V^{\pi}(s_{t+1})$。
+          同样地，
+        </p>
+        $$
+        Q^{\pi}(s,a)
+        =\mathbb{E}\big[r_t+\gamma V^{\pi}(s_{t+1})\mid s_t=s,\,a_t=a\big]
+        $$
+        <p>两式相减，优势也可以写成</p>
+        $$
+        A^{\pi}(s,a)
+        =\mathbb{E}\big[r_t+\gamma V^{\pi}(s_{t+1})\mid s,a\big]
+        -V^{\pi}(s)
+        $$
+      </div>
+
+      <p>
+        这非常有用：我们不必等到回合结束才知道 $G_t$。
+        只要有一个还不错的 $V$，走一步拿到 $r_t$ 和 $s_{t+1}$，就能估计优势。
+        这就是下一讲的 TD 误差。
+      </p>
+
+      <h3>10.3 Actor-Critic 现在可以一句话说清</h3>
+      <p>
+        Actor 就是 $\pi_\theta$，负责出动作。<br />
+        Critic 就是 $V_\phi(s)$，一个单独的网络，负责近似 $V^{\pi}(s)$。<br />
+        训练时两者一起更新：用 $V_\phi$ 构造优势 $\hat A$，用 $\hat A$ 更新 $\pi_\theta$；
+        同时让 $V_\phi$ 去拟合我们构造出来的回报目标。
+      </p>
+      <p>
+        本项目两个网络不共享隐藏层。Actor 输入 480 维（带噪声、无真实线速度），
+        Critic 输入 495 维（干净、带线速度）。价值函数只在训练时用，可以「开卷」；
+        策略必须「闭卷」，因为真机没有仿真里那种完美线速度。
+      </p>
+    </section>
+
+    <!-- ========== 11 ========== -->
+    <section id="ch11">
+      <h2>第 11 讲：TD 误差——从贝尔曼方程到「走一步就能打分」</h2>
+      <p>
+        若 $V$ 恰好等于真的 $V^{\pi}$，贝尔曼方程说
+      </p>
+      $$
+      V(s_t)=\mathbb{E}[r_t+\gamma V(s_{t+1})\mid s_t]
+      $$
+      <p>
+        对某一次实际走出的 $(s_t,a_t,r_t,s_{t+1})$，右边的实现值减去左边，定义为 TD 误差：
+      </p>
+      $$
+      \delta_t = r_t + \gamma V(s_{t+1})(1-d_t) - V(s_t)
+      $$
+      <p>
+        $d_t$ 是「这一步环境是否结束」的 0/1 指示。结束了就没有下一个状态，
+        $V(s_{t+1})$ 这项必须拿掉，否则你会错误地去读「重置之后那个新机器人」的价值。
+      </p>
+      <p>对 $\delta_t$ 取期望（$V$ 为真值时）：</p>
+      $$
+      \mathbb{E}[\delta_t\mid s_t,a_t]
+      =\mathbb{E}[r_t+\gamma V(s_{t+1})\mid s_t,a_t]-V(s_t)
+      =A^{\pi}(s_t,a_t)
+      $$
+      <p>
+        所以 <strong>一步 TD 误差是优势的无偏估计</strong>——前提是 $V$ 正确。
+        $V$ 是学出来的，有偏差，所以 $\delta_t$ 作为 $\hat A_t$ 是有偏的。
+        好处是方差极小：它只用了这一步的 $r_t$，没有把后面几十步的噪声加进来。
+      </p>
+      <p>另一个极端：不用 $V(s_{t+1})$，一路加到回合结束</p>
+      $$
+      \hat A_t^{\mathrm{MC}}=G_t-V(s_t)
+      $$
+      <p>
+        $V$ 即使不准，只要 $G_t$ 是真采样回报，这个估计对 $Q-V$ 几乎无偏（$V$ 只是减数）。
+        但 $G_t$ 很长，方差很大。我们卡在「偏差」和「方差」中间。GAE 就是在中间插一根连续的杠杆。
+      </p>
+    </section>
+
+    <!-- ========== 12 ========== -->
+    <section id="ch12">
+      <h2>第 12 讲：GAE——把杠杆的位置写成公式，并算一个 4 步例子</h2>
+
+      <h3>12.1 先构造 $n$ 步优势</h3>
+      <p>
+        走 $n$ 步再用 $V$ 收尾：
+      </p>
+      $$
+      G_t^{(n)}=r_t+\gamma r_{t+1}+\cdots+\gamma^{n-1}r_{t+n-1}+\gamma^n V(s_{t+n})
+      $$
+      $$
+      \hat A_t^{(n)}=G_t^{(n)}-V(s_t)
+      $$
+      <p>它可以完全用 TD 误差重写。我们推一下 $n=1,2$，再猜一般项。</p>
+
+      <div class="proof">
+        <p>推导 · $n$ 步优势 = TD 误差的折扣和</p>
+        <p>$n=1$：</p>
+        $$
+        \hat A_t^{(1)}=r_t+\gamma V(s_{t+1})-V(s_t)=\delta_t
+        $$
+        <p>$n=2$：</p>
+        $$
+        \begin{aligned}
+        \hat A_t^{(2)}
+        &=r_t+\gamma r_{t+1}+\gamma^2 V(s_{t+2})-V(s_t)\\
+        &=r_t+\gamma\big(r_{t+1}+\gamma V(s_{t+2})\big)-V(s_t)\\
+        &=r_t+\gamma\big(\delta_{t+1}+V(s_{t+1})\big)-V(s_t)\\
+        &=r_t+\gamma V(s_{t+1})-V(s_t)+\gamma\delta_{t+1}\\
+        &=\delta_t+\gamma\delta_{t+1}
+        \end{aligned}
+        $$
+        <p>依此类推：</p>
+        $$
+        \hat A_t^{(n)}=\sum_{l=0}^{n-1}\gamma^l\delta_{t+l}
+        $$
+        <p>
+          每多走一步，就多加一个更远的 $\delta$，偏差更小（更靠采样、少靠 $V$），方差更大。
+        </p>
+      </div>
+
+      <h3>12.2 GAE 是这些 $n$ 步估计的指数加权平均</h3>
+      <p>
+        Schulman 等人的做法：不要选一个固定的 $n$，把所有 $n$ 混起来，权重是 $(1-\lambda)\lambda^{n-1}$。
+        $\lambda\in[0,1]$ 是新参数。
+      </p>
+      $$
+      \hat A_t^{\mathrm{GAE}(\gamma,\lambda)}
+      =(1-\lambda)\sum_{n=1}^{\infty}\lambda^{n-1}\hat A_t^{(n)}
+      $$
+      <p>把 $\hat A_t^{(n)}=\sum_{l=0}^{n-1}\gamma^l\delta_{t+l}$ 代进去，交换求和顺序。</p>
+
+      <div class="proof">
+        <p>推导 · GAE 化成 $(\gamma\lambda)^l\delta$ 的无穷和</p>
+        <p>
+          固定某个 $l$，问：哪些 $n$ 的 $\hat A_t^{(n)}$ 里含有 $\delta_{t+l}$？
+          那些 $n&gt;l$ 的，也就是 $n=l+1,l+2,\ldots$。该项系数为 $\gamma^l$。
+          这些 $n$ 在外层和里的权重是 $(1-\lambda)\lambda^{n-1}$。于是 $\delta_{t+l}$ 的总系数是
+        </p>
+        $$
+        \gamma^l(1-\lambda)\sum_{n=l+1}^{\infty}\lambda^{n-1}
+        =\gamma^l(1-\lambda)\lambda^{l}\sum_{j=0}^{\infty}\lambda^{j}
+        =\gamma^l(1-\lambda)\lambda^{l}\cdot\frac{1}{1-\lambda}
+        =(\gamma\lambda)^l
+        $$
+        <p>因此</p>
+        $$
+        \hat A_t^{\mathrm{GAE}}
+        =\sum_{l=0}^{\infty}(\gamma\lambda)^l\delta_{t+l}
+        $$
+        <p>这是一个几何级数。把它拆成「现在这一项 + 后面全部」：</p>
+        $$
+        \begin{aligned}
+        \hat A_t
+        &=\delta_t+\gamma\lambda\delta_{t+1}+(\gamma\lambda)^2\delta_{t+2}+\cdots\\
+        &=\delta_t+\gamma\lambda\big(\delta_{t+1}+\gamma\lambda\delta_{t+2}+\cdots\big)\\
+        &=\delta_t+\gamma\lambda\,\hat A_{t+1}
+        \end{aligned}
+        $$
+        <p>有终止时，乘上 $(1-d_t)$：</p>
+        $$
+        \hat A_t=\delta_t+\gamma\lambda(1-d_t)\hat A_{t+1}
+        $$
+        <p>回报目标定义为优势加价值（把减掉的 $V$ 加回来）：</p>
+        $$
+        \hat R_t=\hat A_t+V(s_t)
+        $$
+        <p>
+          $\hat R_t$ 就是 Critic 下一轮要拟合的对象。
+          代码里先从后往前递推 $\hat A$，再令 <code>returns = advantages + values</code>，
+          然后把 <code>advantages</code> 再减一次均值、除一次标准差。
+        </p>
+      </div>
+
+      <p>
+        $\lambda=0$：$\hat A_t=\delta_t$，完全信 Critic。<br />
+        $\lambda=1$：$\hat A_t=\sum\gamma^l\delta_{t+l}$，可以验证它等于 $G_t-V(s_t)$，完全信轨迹。<br />
+        本配置 $\lambda=0.95$：几乎信轨迹，但每个更远的 $\delta$ 再打 0.95 的折扣，把最远的噪声压低一点。
+      </p>
+
+      <h3>12.3 用四个数把递推走一遍</h3>
+      <p>
+        假设某环境连续 4 步还没结束，$d_t=0$，最后用 $V(s_4)=1.0$ 做 bootstrap。
+        取 $\gamma=0.99$，$\lambda=0.95$，所以 $\gamma\lambda\approx 0.9405$。
+      </p>
+      <table>
+        <thead>
+          <tr><th>$t$</th><th>$r_t$</th><th>$V(s_t)$</th><th>$\delta_t=r+\gamma V_{t+1}-V_t$</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>0</td><td>0.10</td><td>1.00</td><td>$0.10+0.99\times 1.10-1.00=0.189$</td></tr>
+          <tr><td>1</td><td>0.20</td><td>1.10</td><td>$0.20+0.99\times 0.80-1.10=-0.108$</td></tr>
+          <tr><td>2</td><td>-0.50</td><td>0.80</td><td>$-0.50+0.99\times 0.40-0.80=-0.904$</td></tr>
+          <tr><td>3</td><td>0.00</td><td>0.40</td><td>$0.00+0.99\times 1.00-0.40=0.590$</td></tr>
+        </tbody>
+      </table>
+      <p>从后往前：</p>
+      $$
+      \begin{aligned}
+      \hat A_3&=\delta_3=0.590\\
+      \hat A_2&=\delta_2+\gamma\lambda\hat A_3=-0.904+0.9405\times 0.590\approx -0.349\\
+      \hat A_1&=\delta_1+\gamma\lambda\hat A_2=-0.108+0.9405\times(-0.349)\approx -0.436\\
+      \hat A_0&=\delta_0+\gamma\lambda\hat A_1=0.189+0.9405\times(-0.436)\approx -0.221
+      \end{aligned}
+      $$
+      <p>
+        请注意 $t=0$ 的即时奖励是正的 $+0.10$，但优势是负的。
+        原因：后面 $t=2$ 来了一个 $-0.50$（比如脚滑了一下），GAE 把这个未来的坏事，
+        按 $(\gamma\lambda)^2$ 折现传回了第一步。
+        <strong>这正是我们要的：第一步的动作要为后面几拍负责，但责任随时间衰减。</strong>
+      </p>
+      <p>
+        若 $t=2$ 摔倒了，$d_2=1$，则 $\hat A_2=\delta_2$（不再加后面），
+        并且 $\delta_2=r_2-V(s_2)$，没有 $\gamma V(s_3)$。
+        摔倒后环境会重置成另一个机器人，那个新 $V$ 与这条轨迹无关，绝不能借来用。
+      </p>
+
+      <h3>12.4 超时为什么要先给奖励加 $\gamma V$</h3>
+      <p>
+        回合最长 20 秒。时间到了不是失败，机器人可能走得好好的。
+        但代码里超时也会把 <code>dones</code> 置 1，GAE 会切断 bootstrap。
+        若不做任何补偿，等于告诉策略：「活到 20 秒的那一步，后面价值是 0」。
+        策略会学到一种毛病：快到时间就乱来，反正反正被当成结束。
+      </p>
+      <p>
+        RSL-RL 的修法：若 <code>extras["time_outs"]</code> 为真，先把
+      </p>
+      $$
+      r_t \leftarrow r_t+\gamma V(s_t)
+      $$
+      <p>
+        再交给 GAE。因为 $d_t=1$ 时 $\delta_t=r_t^{\mathrm{new}}-V(s_t)$，代进去
+      </p>
+      $$
+      \delta_t=(r_t+\gamma V(s_t))-V(s_t)=r_t+\gamma V(s_t)-V(s_t)
+      $$
+      <p>
+        正好等于「把当前 $V$ 当成下一状态价值」的那次 bootstrap。
+        摔倒时 <code>time_outs</code> 为假，不加，切断是对的。
+      </p>
+      <div class="codeptr">
+        GAE 循环在 <code>rsl_rl/storage/rollout_storage.py</code> 的 <code>compute_returns</code>，
+        从 <code>step=23</code> 倒走到 <code>0</code>。
+        超时补奖励在 <code>rsl_rl/algorithms/ppo.py</code> 的 <code>process_env_step</code>。
+      </div>
+    </section>
+
+    <!-- ========== 13 ========== -->
+    <section id="ch13">
+      <h2>第 13 讲：On-policy 的诅咒，以及重要性采样怎么救场</h2>
+      <p>
+        到目前为止，所有期望的下标都是「当前策略 $\pi_\theta$ 自己采的数据」。
+        这叫 on-policy。它有一个讨厌的推论：
+        <strong>你每更新一次 $\theta$，手里这批 $(s,a,r)$ 就立刻过期了。</strong>
+        因为 $a$ 是旧 $\theta$ 掷出来的，期望不再等于新 $J$ 的梯度。
+      </p>
+      <p>
+        如果每更新一次就扔掉 98304 条数据，只做 1 次梯度，样本利用率太低。
+        我们想在同一批数据上多蹭几眼（本配置 5 个 epoch）。那必须回答：
+        数据来自旧策略 $\pi_{\theta_{\mathrm{old}}}$，却要优化新策略 $\pi_\theta$，期望怎么改写？
+      </p>
+
+      <h3>13.1 重要性采样：换一个分布取期望</h3>
+      <p>设 $x$ 的密度是 $p$，你想算 $\mathbb{E}_{x\sim p}[f(x)]$，但只能从 $q$ 里抽样。只要 $q(x)&gt;0$ 每当 $p(x)&gt;0$，</p>
+
+      <div class="proof">
+        <p>推导 · 重要性采样恒等式</p>
+        $$
+        \begin{aligned}
+        \mathbb{E}_{x\sim p}[f(x)]
+        &=\int p(x)f(x)\,dx
+        =\int q(x)\cdot\frac{p(x)}{q(x)}\,f(x)\,dx
+        =\mathbb{E}_{x\sim q}\left[\frac{p(x)}{q(x)}f(x)\right]
+        \end{aligned}
+        $$
+        <p>
+          $p/q$ 叫重要性权重：在 $q$ 看来很少见、但 $p$ 看来很常见的点，要加倍计算。
+        </p>
+      </div>
+
+      <p>
+        把 $x$ 换成动作 $a$，$p=\pi_\theta$，$q=\pi_{\theta_{\mathrm{old}}}$，$f=\nabla\log\pi_\theta\cdot A$。
+        更干净的写法是直接改写目标（先写目标再求导）：
+      </p>
+      $$
+      J(\theta)
+      =\mathbb{E}_{s\sim\rho_{\mathrm{old}},\,a\sim\pi_{\theta_{\mathrm{old}}}}
+      \left[
+        \frac{\pi_\theta(a\mid s)}{\pi_{\theta_{\mathrm{old}}}(a\mid s)}\,A^{\pi_{\mathrm{old}}}(s,a)
+      \right]
+      $$
+      <p>
+        这里有一处近似：状态分布 $\rho$ 其实也会随 $\theta$ 变。PPO / TRPO 都假装
+        「只改动作概率、状态还是旧策略逛出来的那些」。
+        策略一步走不远时，这个近似能用；走远了就不成立——这正是下一讲要限制更新幅度的原因。
+      </p>
+      <p>定义比率</p>
+      $$
+      r_t(\theta)
+      =\frac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\mathrm{old}}}(a_t\mid s_t)}
+      =\exp\big(\log\pi_\theta(a_t\mid s_t)-\log\pi_{\theta_{\mathrm{old}}}(a_t\mid s_t)\big)
+      $$
+      <p>
+        用指数差而不是直接相除，是因为对数概率更稳，而且 $\log\pi_{\mathrm{new}}$ 对 $\theta$ 的导数就是我们要的策略梯度方向。
+        $\theta=\theta_{\mathrm{old}}$ 时 $r_t=1$，新策略还没动。
+      </p>
+      <p>于是「可以在旧数据上优化」的替代目标是</p>
+      $$
+      L^{\mathrm{CPI}}(\theta)=\mathbb{E}_t\big[r_t(\theta)\,\hat A_t\big]
+      $$
+      <p>CPI = conservative policy iteration。对它在 $\theta_{\mathrm{old}}$ 处求导，你会发现正好回到策略梯度。</p>
+    </section>
+
+    <!-- ========== 14 ========== -->
+    <section id="ch14">
+      <h2>第 14 讲：PPO 的 clip——把「一次别走太远」写成可以反传的 $\min$</h2>
+
+      <h3>14.1 若不加限制会发生什么</h3>
+      <p>
+        $L^{\mathrm{CPI}}=\mathbb{E}[r(\theta)A]$ 对 $\theta$ 没有封顶。
+        某个好动作的 $\hat A&gt;0$，优化器会拼命抬 $\pi_\theta(a\mid s)$，比率可以从 1 拉到 $10^3$。
+        问题在于：$\hat A$ 是在旧策略逛的那些状态上估的。新策略一旦把动作分布扭得很歪，
+        机器人会做出训练时没见过的关节组合，那些 $\hat A$ 立刻失效。下一步采样，全是摔倒，训练崩盘。
+      </p>
+      <p>
+        TRPO 的做法是加硬约束：$\mathbb{E}[D_{\mathrm{KL}}(\pi_{\mathrm{old}}\Vert\pi_\theta)]\le\delta$，
+        在这个信任域里最大化 $L^{\mathrm{CPI}}$。数学漂亮，实现要共轭梯度、线性搜索，重。
+        PPO 用一个更笨、但足够好的代理：<strong>把比率按元素夹到 $[1-\varepsilon,1+\varepsilon]$</strong>，
+        $\varepsilon=0.2$。
+      </p>
+
+      <h3>14.2 从「夹比率」到论文里的 $\min$ 公式</h3>
+      <p>先凭直觉写一个被夹过的目标：</p>
+      $$
+      L^{\mathrm{naive}}
+      =\mathbb{E}\big[\mathrm{clip}(r,1-\varepsilon,1+\varepsilon)\,\hat A\big]
+      $$
+      <p>
+        这不够。假设 $\hat A&gt;0$ 且更新走错了方向，比率掉到 $0.5$（好动作的概率变小了）。
+        clip 之后比率变成 $0.8$，目标只显示「小惩罚」，真实损害被掩盖，梯度被削弱。
+        我们需要：<strong>走对方向时封顶，走错方向时不手软。</strong>
+      </p>
+      <p>PPO 的写法是每次取更悲观的那个：</p>
+      $$
+      L^{\mathrm{CLIP}}(\theta)
+      =\mathbb{E}_t\left[
+        \min\big(
+          r_t(\theta)\hat A_t,\;
+          \mathrm{clip}(r_t(\theta),1-\varepsilon,1+\varepsilon)\hat A_t
+        \big)
+      \right]
+      $$
+      <p>
+        「更悲观」= 更小，因为我们在最大化 $L$。
+        代码要最小化损失，所以加了个负号，<code>max(-rA, -clip(r)A)</code> 与这个 $\min$ 等价。
+      </p>
+
+      <h3>14.3 四种情形，用数字看梯度还在不在</h3>
+      <p>取 $\varepsilon=0.2$，$\hat A$ 先取 $+2$，再取 $-2$。看 $r$ 在 0.5、1.0、1.5 时两项谁小。</p>
+      <table>
+        <thead>
+          <tr><th>$\hat A$</th><th>$r$</th><th>$rA$</th><th>$\mathrm{clip}(r)A$</th><th>$\min$</th><th>含义</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>$+2$（好动作）</td>
+            <td>$1.0$</td>
+            <td>$2.0$</td>
+            <td>$2.0$</td>
+            <td>$2.0$</td>
+            <td>还没动。梯度会抬高这个动作的概率。</td>
+          </tr>
+          <tr>
+            <td>$+2$</td>
+            <td>$1.5&gt;1.2$</td>
+            <td>$3.0$</td>
+            <td>$2.4$</td>
+            <td>$2.4$</td>
+            <td>已经加得够多。$\min$ 选中 clip 项，对 $r$ 的导数是 0，不再加。</td>
+          </tr>
+          <tr>
+            <td>$+2$</td>
+            <td>$0.5&lt;0.8$</td>
+            <td>$1.0$</td>
+            <td>$1.6$</td>
+            <td>$1.0$</td>
+            <td>好动作被改少了，选未 clip 项，完整梯度把它拉回来。</td>
+          </tr>
+          <tr>
+            <td>$-2$（坏动作）</td>
+            <td>$1.0$</td>
+            <td>$-2.0$</td>
+            <td>$-2.0$</td>
+            <td>$-2.0$</td>
+            <td>梯度会压低这个动作的概率。</td>
+          </tr>
+          <tr>
+            <td>$-2$</td>
+            <td>$0.5&lt;0.8$</td>
+            <td>$-1.0$</td>
+            <td>$-1.6$</td>
+            <td>$-1.6$</td>
+            <td>已经压得够低。$\min$ 选中更小的 clip 项，再压没有额外好处，梯度停。</td>
+          </tr>
+          <tr>
+            <td>$-2$</td>
+            <td>$1.5&gt;1.2$</td>
+            <td>$-3.0$</td>
+            <td>$-2.4$</td>
+            <td>$-3.0$</td>
+            <td>坏动作反而被加多了，选未 clip 的 $-3$，完整惩罚，把它压回去。</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="plain">
+        <strong>人话。</strong>
+        clip 不是把梯度抹平。它是单向阀门：<em>朝改善方向走，最多走 20%；朝恶化方向走，该罚多少罚多少。</em>
+        这就是「近端 / proximal」：新策略被按在旧策略旁边，同时不允许往回退而不被发现。
+      </div>
+
+      <h3>14.4 和代码逐行对齐</h3>
+      <pre>ratio = exp(logπ_new - logπ_old)          # r_t(θ)
+surr  = -A * ratio                         # 未 clip，带负号因为要 minimize
+surr_c = -A * clamp(ratio, 0.8, 1.2)
+L_clip = max(surr, surr_c).mean()          # 更保守的那个</pre>
+      <p>
+        采样阶段记下的 <code>actions_log_prob</code> 就是 $\log\pi_{\mathrm{old}}$，全程 <code>detach</code>，不当成可训量。
+        更新阶段对同一批动作重算 $\log\pi_{\mathrm{new}}$，这才连着 Actor 的计算图。
+      </p>
+    </section>
+
+    <!-- ========== 15 ========== -->
+    <section id="ch15">
+      <h2>第 15 讲：另外两项损失：把 $V$ 拟合准，把探索留住</h2>
+
+      <h3>15.1 价值损失从哪来</h3>
+      <p>
+        Critic $V_\phi$ 要逼近 $V^{\pi}$。我们手里没有真 $V^{\pi}$，但有 GAE 造出来的 $\hat R_t=\hat A_t+V_{\mathrm{old}}(s_t)$。
+        最朴素的回归是均方误差
+      </p>
+      $$
+      L^{V}_{\mathrm{MSE}}=\mathbb{E}\big[(V_\phi(s_t)-\hat R_t)^2\big]
+      $$
+      <p>
+        对本配置还不够。$V$ 如果一次跳很远，下一步的 $\delta_t$、$A_t$ 全盘跟着漂，策略梯度变成在追一个移动靶。
+        于是对价值也做 clip：只允许新 $V$ 相对采样时的旧 $V$ 动 $\varepsilon$：
+      </p>
+      $$
+      V^{\mathrm{clip}}
+      =V_{\mathrm{old}}+\mathrm{clip}(V_\phi-V_{\mathrm{old}},-\varepsilon,\varepsilon)
+      $$
+      $$
+      L^{V}
+      =\mathbb{E}\Big[
+        \max\big(
+          (V_\phi-\hat R)^2,\;
+          (V^{\mathrm{clip}}-\hat R)^2
+        \big)
+      \Big]
+      $$
+      <p>
+        又是 $\max$：谁大选谁，也就是更悲观的平方误差。
+        若 $V_\phi$ 已经走出 $[V_{\mathrm{old}}-\varepsilon,V_{\mathrm{old}}+\varepsilon]$，
+        多出来的那截不给好处。这和策略 clip 是同一个信任域思想。
+      </p>
+
+      <h3>15.2 熵奖励从哪来</h3>
+      <p>
+        若只有 $L^{\mathrm{CLIP}}$，优化器有动力把 $\sigma$ 收得很窄：
+        对已经看见过的好动作，尖峰分布的 $\log\pi$ 更大，比率更好看。
+        收窄之后，没试过的关节组合再也采不到，步态锁死在一种姿势上。
+      </p>
+      <p>所以总损失里减去熵（最大化熵）：</p>
+      $$
+      H[\pi(\cdot\mid s)]
+      =\sum_{i=1}^{29}\tfrac12\log(2\pi e\sigma_i^2)
+      $$
+      <p>
+        $c_e=0.01$，很小。它不是探索的主力——主力是初始 $\sigma=1$ 和 4096 个不同环境——
+        它是防止 $\sigma$ 塌缩的保险丝。
+      </p>
+
+      <h3>15.3 对角高斯的 KL：自适应学习率在看什么</h3>
+      <p>
+        clip 是硬夹比率。另外还用 KL 当温度计调学习率。
+        两个一维高斯 $p=\mathcal{N}(\mu_1,\sigma_1^2)$、$q=\mathcal{N}(\mu_2,\sigma_2^2)$ 的 KL 可以积出来。
+      </p>
+
+      <div class="proof">
+        <p>推导 · 两个一维高斯的 $D_{\mathrm{KL}}(p\Vert q)$</p>
+        $$
+        D_{\mathrm{KL}}(p\Vert q)=\int p(x)\log\frac{p(x)}{q(x)}\,dx
+        =\mathbb{E}_{x\sim p}[\log p(x)-\log q(x)]
+        $$
+        <p>代入对数密度</p>
+        $$
+        \log p=-\tfrac12\log(2\pi\sigma_1^2)-\frac{(x-\mu_1)^2}{2\sigma_1^2},\quad
+        \log q=-\tfrac12\log(2\pi\sigma_2^2)-\frac{(x-\mu_2)^2}{2\sigma_2^2}
+        $$
+        <p>相减再取 $p$ 下的期望。用到 $\mathbb{E}_p[x]=\mu_1$，$\mathbb{E}_p[(x-\mu_1)^2]=\sigma_1^2$，以及</p>
+        $$
+        \mathbb{E}_p[(x-\mu_2)^2]
+        =\mathbb{E}_p[(x-\mu_1+\mu_1-\mu_2)^2]
+        =\sigma_1^2+(\mu_1-\mu_2)^2
+        $$
+        <p>整理得</p>
+        $$
+        D_{\mathrm{KL}}(p\Vert q)
+        =\log\frac{\sigma_2}{\sigma_1}
+        +\frac{\sigma_1^2+(\mu_1-\mu_2)^2}{2\sigma_2^2}
+        -\tfrac12
+        $$
+        <p>
+          代码算的是 $D_{\mathrm{KL}}(\pi_{\mathrm{old}}\Vert\pi_{\mathrm{new}})$，
+          所以 $\mu_1,\sigma_1$ 是旧的，$\mu_2,\sigma_2$ 是新的。29 维独立则对 $i$ 求和。
+        </p>
+      </div>
+
+      <p><code>desired_kl=0.01</code>，规则是：</p>
+      <ul>
+        <li>平均 KL $&gt;0.02$：新策略离开旧策略太远，学习率除以 1.5，但不低于 $10^{-5}$；</li>
+        <li>平均 KL $&lt;0.005$：这一步几乎没动，学习率乘 1.5，但不高于 $10^{-2}$。</li>
+      </ul>
+      <p>
+        学习率初值 $10^{-3}$ 只是起点。真正步长由「这一批更新有多猛」反馈决定。
+        clip 管每个样本的比率，KL 管整批的平均偏离，两层保险。
+      </p>
+
+      <h3>15.4 总损失，一次写全</h3>
+      $$
+      L(\theta,\phi)
+      =L^{\mathrm{CLIP}}(\theta)
+      +1.0\cdot L^{V}(\phi)
+      -0.01\cdot\mathbb{E}[H[\pi_\theta]]
+      $$
+      <p>
+        这是一个标量。对它做反向传播，得到 $\nabla_\theta L$ 和 $\nabla_\phi L$。
+        再把全体梯度的欧氏范数裁到 1（<code>max_grad_norm=1.0</code>）：
+        若 $\|\nabla L\|_2&gt;1$，令 $\nabla L\leftarrow\nabla L/\|\nabla L\|_2$。
+        接触瞬间奖励可能尖峰，没有这一步，单条摔倒样本能把几百万权重打飞。
+        最后 Adam 用一阶动量和二阶动量做一步更新。
+      </p>
+    </section>
+
+    <!-- ========== 16 ========== -->
+    <section id="ch16">
+      <h2>第 16 讲：网络里的数怎么流，反向传播在对谁求导</h2>
+      <p>
+        Actor：480 → 512 → 256 → 128 → 29，每层之间 ELU。<br />
+        Critic：495 → 512 → 256 → 128 → 1，同样 ELU。
+      </p>
+      <p>
+        ELU$(x)=x$（当 $x&gt;0$），否则 $\alpha(e^x-1)$。和 ReLU 比，负半轴还有斜率，
+        关节在默认姿态附近做的是平滑小修正，梯度不容易被掐死。
+      </p>
+      <p>
+        采样时的前向：观测进 Actor，得到 $\mu_\theta(s)$，加上 $\sigma\odot\varepsilon$ 得到 $a$。
+        这一步的 $a$、$\log\pi$、$V$、$\mu$、$\sigma$ 全部 <code>detach</code>。
+        意思是：采样图不参与反传。我们不是对「掷出这个 $\varepsilon$」求导，
+        而是对「已经掷出的这个 $a$，在新参数下的对数密度」求导。
+      </p>
+      <p>更新时的前向（这才是训练图）：</p>
+      <ol>
+        <li>同一批 $s$ 再进一遍 Actor，得到新的 $\mu_\theta(s),\sigma$。</li>
+        <li>对<strong>旧动作</strong> $a$（不当成变量，当成常数）算 $\log\pi_\theta(a\mid s)$。</li>
+        <li>
+          损失 $L^{\mathrm{CLIP}}$ 里出现了 $r=\exp(\log\pi_{\mathrm{new}}-\log\pi_{\mathrm{old}})$。
+          链式法则：
+          $$
+          \frac{\partial L^{\mathrm{CLIP}}}{\partial\theta}
+          =\frac{\partial L^{\mathrm{CLIP}}}{\partial r}
+          \cdot r
+          \cdot\frac{\partial\log\pi_\theta(a\mid s)}{\partial\theta}
+          $$
+          最后一项正是第 6 讲的 $\nabla\log\pi$。前面的 $\partial L/\partial r$ 被 clip 决定：
+          触顶时它是 0，没触顶时它带着 $\hat A$ 的符号。
+        </li>
+        <li>同一批 $s$（Critic 那份 495 维）进 Critic，得到 $V_\phi(s)$，和 $\hat R$ 做 clip 后的 MSE。</li>
+      </ol>
+      <p>
+        所以：<strong>策略梯度定理给出方向 $\nabla\log\pi\cdot A$，PPO 的 clip 只是给这个方向加了一道阀门，
+        反向传播负责把这道阀门之后的标量，顺着 MLP 一层层传到每一个权重。</strong>
+        你不需要手算那几十万个偏导数，但要知道图上流动的就是这一条链。
+      </p>
+      <p>
+        <code>empirical_normalization=False</code>：不做运行均值方差。
+        尺度靠观测项上的手工系数（角速度 ×0.2，关节速度 ×0.05）压到同一量级。
+        部署时就不用带着一套 running stats。
+      </p>
+    </section>
+
+    <!-- ========== 17 ========== -->
+    <section id="ch17">
+      <h2>第 17 讲：把公式落到 G1 29DoF——观测、动作、奖励为什么这样设计</h2>
+      <p>
+        前面推的是「任意 MDP 上的 PPO」。从这里开始，每个选择都对着这台机器人讲：
+        少放一个量，真机就废；多放一个不该放的量，仿真里会作弊。
+      </p>
+
+      <h3>17.1 观测：能给策略看的，只有真机能测到的</h3>
+      <table>
+        <thead>
+          <tr><th>项</th><th>维</th><th>Actor</th><th>Critic</th><th>缩放 / 噪声</th><th>为什么要它</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>机体线速度</td>
+            <td>3</td>
+            <td>不给</td>
+            <td>给</td>
+            <td>无噪声</td>
+            <td>
+              价值函数知道「我现在到底走多快」，估 $V$ 才准。
+              真机线速度靠估计，漂得厉害，给 Actor 等于让策略依赖一张仿真里才准确的卷子。
+            </td>
+          </tr>
+          <tr>
+            <td>机体角速度</td>
+            <td>3</td>
+            <td>给</td>
+            <td>给</td>
+            <td>×0.2；Actor 加 $U(-0.2,0.2)$</td>
+            <td>IMU 陀螺。数值比关节角大，缩小后才不抢网络动态范围。噪声模拟陀螺零偏。</td>
+          </tr>
+          <tr>
+            <td>投影重力</td>
+            <td>3</td>
+            <td>给</td>
+            <td>给</td>
+            <td>Actor 加 $U(-0.05,0.05)$</td>
+            <td>
+              重力在机体系的三个分量，本质是姿态。
+              比四元数好用：没有单位约束，倒下时 $z$ 分量会从 $-1$ 漂向 0。
+            </td>
+          </tr>
+          <tr>
+            <td>速度指令</td>
+            <td>3</td>
+            <td>给</td>
+            <td>给</td>
+            <td>不加噪声</td>
+            <td>
+              任务目标本身。没有它，策略不知道这回合该走多快。
+              它是操作员给的，不是传感器，所以不加噪声。
+            </td>
+          </tr>
+          <tr>
+            <td>相对关节角 $q-q_0$</td>
+            <td>29</td>
+            <td>给</td>
+            <td>给</td>
+            <td>Actor 加 $U(-0.01,0.01)$</td>
+            <td>
+              和动作残差同一坐标系。策略学的是「离站立姿态多远」，
+              不是「绝对角是多少」。编码器噪声给得很小，因为角度测得相对准。
+            </td>
+          </tr>
+          <tr>
+            <td>相对关节速度</td>
+            <td>29</td>
+            <td>给</td>
+            <td>给</td>
+            <td>×0.05；Actor 加 $U(-1.5,1.5)$</td>
+            <td>
+              速度数值大，必须缩小。噪声故意给很大：真机差分出来的速度很毛，
+              策略必须学会不信某一瞬间的尖峰。
+            </td>
+          </tr>
+          <tr>
+            <td>上一拍动作</td>
+            <td>29</td>
+            <td>给</td>
+            <td>给</td>
+            <td>无噪声</td>
+            <td>
+              PD 有惯性，这一拍的 $q^\star$ 还在被跟踪。
+              策略不知道自己刚发过什么，就会左右互博，表现为关节振荡。
+              <code>action_rate</code> 惩罚也是在压这件事。
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        一帧 Actor 96 维、Critic 99 维。Observation Manager 沿时间拼 5 帧：
+        $96\times 5=480$，$99\times 5=495$。
+        <code>debug_ppo_step.py</code> 里写死的两个数就是这么来的。
+      </p>
+      <div class="why">
+        <strong>为什么不用 LSTM，而用 5 帧硬拼接？</strong>
+        单帧对接触不是严格马尔可夫的，必须给时间信息。LSTM 能做，但 4096 环境的序列训练更麻烦，
+        mini-batch 还不能随便打乱。这套配置明确走 MLP：<code>ActorCritic.is_recurrent = False</code>。
+        5 帧 × 20 ms = 100 ms，够看清半步里脚是在抬还是在落。
+      </div>
+
+      <h3>17.2 动作：从 29 维高斯到电机力矩</h3>
+      <p>把整条链写全：</p>
+      $$
+      a_t\sim\mathcal{N}(\mu_\theta(s_t),\mathrm{diag}(\sigma^2))
+      $$
+      $$
+      q^\star_t = q_0 + 0.25\,a_t
+      $$
+      $$
+      \text{重复 4 次：}\quad
+      \tau = K_p(q^\star_t-q)-K_d\dot q,\quad
+      \text{PhysX 前进 }5\,\mathrm{ms}
+      $$
+      <p>
+        $K_p,K_d$ 按电机型号给：髋俯仰/偏航约 100/2，膝 150/4，踝和手臂 40，腕部小电机 40/1，
+        还有力矩上限。策略 50 Hz 换目标，PD 200 Hz 跟踪——和实机常见分层一致。
+      </p>
+      <p>
+        本配置 <code>clip_actions=None</code>，包装器不再二次裁剪。
+        动作的有效范围靠 $0.25$ 的缩放、PD 增益和关节限位惩罚共同约束。
+      </p>
+
+      <h3>17.3 奖励：PPO 唯一的监督信号</h3>
+      <p>
+        回到第 3 讲：$J(\theta)=\mathbb{E}[\sum\gamma^t r_t]$。
+        你改 $r$ 的定义，就是在改 $J$ 的定义，也就是在改「最优策略」是什么。
+        clip、GAE、4096 环境再漂亮，优化的如果是错目标，走出来的就是错步态。
+      </p>
+      <p>所以奖励必须同时做两件事：</p>
+      <ol>
+        <li>把任务立住：跟上 $(v_x,v_y,\omega_z)$，别死；</li>
+        <li>把解空间削成「像人在走」：不许用竖直乱跳、全身抽搐、膝盖蹭地的方式蹭速度。</li>
+      </ol>
+      <p>
+        第二件事叫奖励塑形。没有它，数学上 $J$ 仍然可以很大——机器人可以边抖边蹭出水平速度。
+        各项公式见 <a href="./rewards_guide.html">奖励手册</a>。对 PPO 你要记住的是：
+        $\hat A_t$ 的正负号，完全由这条 $r$ 的未来折现和决定。
+      </p>
+    </section>
+
+    <!-- ========== 18 ========== -->
+    <section id="ch18">
+      <h2>第 18 讲：仿真里的一步——从 <code>act</code> 到写进 buffer，一个数都不藏</h2>
+      <p>
+        调用栈是
+        <code>train.py</code> → <code>OnPolicyRunner.learn</code> →
+        <code>ppo.act</code> → <code>RslRlVecEnvWrapper.step</code> →
+        <code>ManagerBasedRLEnv.step</code> → <code>ppo.process_env_step</code>。
+        下面按真实顺序走。形状里 $N=4096$。
+      </p>
+
+      <h3>18.1 采样动作（还没进物理）</h3>
+      <p>
+        当前观测是一个 TensorDict：<code>policy</code> 形状 $(N,480)$，<code>critic</code> 形状 $(N,495)$。
+        Actor 只读前者，输出 $\mu$，加上 $\sigma$ 采样得到 $a$，形状 $(N,29)$。
+        Critic 读后者，输出 $V(s)$，形状 $(N,1)$。
+      </p>
+      <p>同时必须在 <code>env.step</code> <em>之前</em> 把这些东西存进 <code>transition</code>：</p>
+      <ul>
+        <li>$a$：等会儿环境要执行，更新时还要对着它算新的 $\log\pi$；</li>
+        <li>$\log\pi_{\mathrm{old}}(a\mid s)$：比率的分母；</li>
+        <li>$V(s)$：GAE 和超时补奖励都要用；</li>
+        <li>$\mu_{\mathrm{old}},\sigma_{\mathrm{old}}$：算 KL；</li>
+        <li>当前 $s$：step 之后 $s$ 就变成 $s_{t+1}$ 了，再不存就丢了。</li>
+      </ul>
+      <p>全部 <code>detach</code>。采样在 <code>torch.inference_mode()</code> 里，不建计算图。</p>
+
+      <h3>18.2 动作变成 4 次物理</h3>
+      <p><code>action_manager.process_action</code> 先算 $q^\star=q_0+0.25a$，缓存。</p>
+      <p>然后 for 循环 4 次：</p>
+      <ol>
+        <li><code>apply_action</code>：把同一个 $q^\star$ 写成关节位置目标；</li>
+        <li><code>write_data_to_sim</code>：送到 PhysX；</li>
+        <li><code>sim.step</code>：世界前进 5 ms，PD 算力矩、接触求解；</li>
+        <li>刷新刚体、关节、接触传感器缓存。</li>
+      </ol>
+      <p>
+        所以策略以为自己「走了一步」，物理其实走了 20 ms、4 次接触求解。
+        脚和地的碰撞在这 4 次里完成，策略看不到子步，只看到 20 ms 后的新状态。
+      </p>
+
+      <h3>18.3 这一步结束之后，环境还要办的事</h3>
+      <ol>
+        <li>每个环境的回合步数 $+1$。满 1000 步（20 秒）算超时。</li>
+        <li>
+          判终止：高度低于 0.2 m，或倾角超过 0.8 弧度，算摔倒。
+          包装器把摔倒和超时或成 <code>dones</code>，超时单独放进 <code>extras["time_outs"]</code>。
+        </li>
+        <li>
+          算奖励 $r$，形状 $(N,)$。这就是公式里的 $r_t$，已经乘过 $0.02$。
+        </li>
+        <li>
+          摔倒或超时的环境立刻重置：水平位置 $\pm 0.5\,\mathrm{m}$，偏航 $\pm\pi$，
+          关节回到 $q_0$，关节速度在 $[-1,1]$ 随机。
+          重置后的状态会作为「下一步观测」交给策略，
+          但 GAE 已经用 $d_t=1$ 把轨迹切断，不会把摔前和摔后拼成一条优势。
+        </li>
+        <li>
+          命令管理器：每 10 秒重采样速度指令；大约 2% 的环境抽到原地站立。
+        </li>
+        <li>
+          间隔事件：每 5 秒给机体一个 $v_x,v_y\in[-0.5,0.5]$ 的瞬时速度，逼它抗扰。
+        </li>
+        <li>算下一帧观测，5 帧历史往前滑一格。</li>
+      </ol>
+
+      <h3>18.4 写进 RolloutStorage</h3>
+      <p><code>process_env_step</code> 做三件关键的事：</p>
+      <ol>
+        <li>若开了观测归一化（本配置没有），用新观测更新 running mean/std；</li>
+        <li>若超时：$r\leftarrow r+\gamma V(s)$，理由见第 12.4 节；</li>
+        <li>
+          把这一拍的 $(s,a,r,d,\log\pi,V,\mu,\sigma)$ 拷进 buffer 的第 <code>step</code> 行，
+          指针加一。
+        </li>
+      </ol>
+      <p>
+        buffer 的时间维是 24。同一套循环对 4096 个环境同时做，所以一行是 4096 条 transition。
+        走满 24 行，一次 rollout 结束。
+      </p>
+    </section>
+
+    <!-- ========== 19 ========== -->
+    <section id="ch19">
+      <h2>第 19 讲：一次 iteration——把前面所有公式按时间顺序串起来</h2>
+      <p>
+        现在可以当老师带你走完「训练循环里的一圈」。
+        一圈在代码里叫一次 iteration，默认最多 50000 圈。
+      </p>
+
+      <h3>19.1 开始之前的准备</h3>
+      <p>
+        <code>train.py</code> 用 Hydra 读任务：环境是 <code>RobotEnvCfg</code>，
+        算法是 <code>BasePPORunnerCfg</code>。建好 Isaac 环境后包一层 <code>RslRlVecEnvWrapper</code>，
+        再交给 <code>OnPolicyRunner</code>。
+        runner 先 <code>get_observations()</code> 看一眼形状，按 480/495/29 把 Actor、Critic、
+        98304 格的 buffer 分配在 GPU 上。
+      </p>
+      <p>
+        <code>init_at_random_ep_len=True</code>：4096 个环境的回合进度被随机打散。
+        否则它们会在同一帧集体重置、集体被推，某一个 mini-batch 里全是「刚出生的机器人」，
+        $V$ 的回归目标突然变一截，训练震荡。
+      </p>
+
+      <h3>19.2 阶段 A：采样 24 步（没有梯度）</h3>
+      <p>对 $t=0,1,\ldots,23$ 重复第 18 讲。结束时 buffer 里是</p>
+      $$
+      \big\{\,s_t,\,a_t,\,r_t,\,d_t,\,\log\pi_{\mathrm{old}}(a_t\mid s_t),\,V_{\mathrm{old}}(s_t),\,\mu_{\mathrm{old}},\,\sigma_{\mathrm{old}}\,\big\}_{t=0}^{23}
+      $$
+      <p>每个量的第 0 维是时间 24，第 1 维是环境 4096。一共</p>
+      $$
+      24\times 4096=98304
+      $$
+      <p>条 transition。对应 4096 个机器人各走了 $24\times 0.02=0.48$ 秒，合计约 32.8 分钟的机器人经验。</p>
+
+      <h3>19.3 阶段 B：GAE（仍然没有梯度）</h3>
+      <p>
+        用 rollout 结束后那一帧的观测，再跑一次 Critic，得到 $V(s_{24})$。
+        然后从 $t=23$ 倒走到 $t=0$：
+      </p>
+      $$
+      \delta_t=r_t+\gamma(1-d_t)V(s_{t+1})-V(s_t)
+      $$
+      $$
+      \hat A_t=\delta_t+\gamma\lambda(1-d_t)\hat A_{t+1}
+      $$
+      $$
+      \hat R_t=\hat A_t+V(s_t)
+      $$
+      <p>整批 98304 个优势再标准化：</p>
+      $$
+      \tilde A=\frac{\hat A-\mathrm{mean}(\hat A)}{\mathrm{std}(\hat A)+10^{-8}}
+      $$
+      <p>
+        这一步不改变谁好谁坏的符号结构（好动作还是正的），只让优势的尺度不再跟着训练阶段漂。
+        走路早期 $r$ 很小，后期很大，没有标准化，Adam 的有效步长会自己变，你还以为是学习率的问题。
+      </p>
+
+      <h3>19.4 阶段 C：20 次梯度更新（这里才有反传）</h3>
+      <p>
+        把 $(24,4096,\cdot)$ flatten 成 $(98304,\cdot)$，<code>torch.randperm</code> 打乱。
+        MLP 没有隐状态，同一条轨迹里的第 3 步和第 17 步可以进不同 batch。
+        若是 LSTM 就不能打乱，必须按时间切。
+      </p>
+      <p>
+        切成 4 个 mini-batch，每个 24576 条。同一套打乱后的数据重复用 5 个 epoch，共 20 次更新。
+        每一次更新做的就是第 14–16 讲：
+      </p>
+      <ol>
+        <li>新网络前向，算 $\log\pi_{\mathrm{new}}(a\mid s)$、$V_{\mathrm{new}}(s)$、熵；</li>
+        <li>用新旧 $\mu,\sigma$ 算平均 KL，必要时改学习率；</li>
+        <li>算 $r_t(\theta)$、clip 策略损失、clip 价值损失，减熵，求和；</li>
+        <li><code>zero_grad → backward → clip_grad_norm_(1.0) → Adam.step</code>。</li>
+      </ol>
+      <p>
+        20 次之后 <code>storage.clear()</code>。这批数据扔掉。
+        下一圈必须用<strong>新</strong>策略重新采样——因为已经不再 on-policy 了，
+        clip 也只敢担保「在这 20 次以内、比率别跑出 20%」。
+      </p>
+      <div class="why">
+        <strong>为什么是 5 个 epoch，不是 1 也不是 50？</strong>
+        1 个 epoch 太亏：重要性采样和 clip 的意义，就是让你在信任域里把这批数据多嚼几口。
+        50 个 epoch 太多：即使有 clip，反复在同一批噪声上拟合，$\pi$ 会慢慢蹭出信任域，
+        大量比率触顶，梯度变 0，等于空转还过拟合这一批摔倒样本。
+        5 是腿足 PPO 长期用下来的折中。
+      </div>
+
+      <h3>19.5 和代码的对照，现在你可以逐行读懂</h3>
+      <pre>OnPolicyRunner.learn()
+  obs = env.get_observations()              # policy: (N,480), critic: (N,495)
+  for it in range(50000):
+      with torch.inference_mode():          # 阶段 A+B，不建图
+          for _ in range(24):
+              a = ppo.act(obs)              # 存 logπ_old, V, μ, σ, s
+              obs, r, dones, extras = env.step(a)
+              ppo.process_env_step(...)     # 超时 +γV，写入 (24,N,·)
+          ppo.compute_returns(obs)          # 倒序 GAE，标准化 A
+      loss = ppo.update()                   # 阶段 C：5×4 次 Adam
+      每 100 圈存一次 model_it.pt</pre>
+      <p>
+        你在第 6 讲推出的 $\nabla\log\pi\cdot G$，
+        在第 9 讲换成 $\nabla\log\pi\cdot A$，
+        在第 12 讲用 GAE 估 $A$，
+        在第 13 讲换成 $r(\theta)A$，
+        在第 14 讲加上 clip——
+        就是 <code>update()</code> 里那二十次循环正在算的东西。
+      </p>
+    </section>
+
+    <!-- ========== 20 ========== -->
+    <section id="ch20">
+      <h2>第 20 讲：课程、随机化、部署，以及曲线该怎么读</h2>
+
+      <h3>20.1 课程：先让 $J$ 的样本里出现正优势</h3>
+      <p>
+        速度指令一开始只在 $\pm 0.1$ 里抽。若一开始就按上限 $v_x\in[-0.5,1.0]$ 随机，
+        随机策略会立刻摔倒。buffer 里几乎全是负优势，「怎么走」的正样本太少，
+        PPO 只能学会各种摔法，学不会走路。
+      </p>
+      <p>
+        <code>lin_vel_cmd_levels</code>：每当跟踪奖励超过该项权重的 80%，
+        把采样区间往外扩 $0.1$，直到上限。
+        这是在保证早期 $G_t$ 里有大量存活轨迹，优势里会出现稳定的正值，策略梯度才有东西可放大。
+      </p>
+
+      <h3>20.2 域随机化：把 $P$ 从一个物理变成一簇物理</h3>
+      <p>
+        $J(\theta)=\mathbb{E}_{\tau\sim p_\theta}[R(\tau)]$，而 $p_\theta$ 里含有物理 $P$。
+        若 $P$ 是固定的无摩擦平面，最优 $\theta$ 会过拟合这一个 $P$，搬到真机就废。
+        于是训练时每个环境的 $P$ 略有不同：
+      </p>
+      <ul>
+        <li>启动时：地面摩擦从 $0.3$ 到 $1.0$ 分 64 档；躯干质量加减 $1\sim 3$ 公斤；</li>
+        <li>重置时：出生点、朝向随机；</li>
+        <li>每 5 秒：推一把。</li>
+      </ul>
+      <p>
+        策略梯度仍然是对 $\theta$ 求的，但期望是在「一簇物理」上平均。
+        学出来的 $\pi_\theta$ 必须在这些 $P$ 上都拿得到分，才有希望在真机那个未知的 $P$ 上站住。
+      </p>
+
+      <h3>20.3 部署：把随机性和 Critic 全部拿掉</h3>
+      <p>训练结束时 checkpoint 里有 Actor、Critic、优化器。上机只留 Actor 的均值：</p>
+      $$
+      s_{\mathrm{real}}
+      \xrightarrow{\text{与训练相同的 5 帧拼接}}
+      \mu_\theta(s)
+      \xrightarrow{\times 0.25+q_0}
+      q^\star
+      \xrightarrow{\text{实机 PD}}
+      \tau
+      $$
+      <p>
+        不再采样，不再有 $V$，不再有 $r$。若观测顺序、缩放、历史长度、关节 SDK 顺序
+        （<code>joint_sdk_names</code>）有一项和训练不一致，
+        你就是在用另一个函数评估 $\mu_\theta$，数学上保证会错。
+      </p>
+
+      <h3>20.4 曲线和公式的对应</h3>
+      <table>
+        <thead><tr><th>TensorBoard</th><th>它是公式里的谁</th><th>健康时怎样</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>Train/mean_reward</code></td>
+            <td>$\mathbb{E}[\sum r]$ 的滑动平均，也就是 $J$ 的经验估计</td>
+            <td>先快后慢上升。长期不动：先查奖励和课程，不是先加迭代次数。</td>
+          </tr>
+          <tr>
+            <td><code>Train/mean_episode_length</code></td>
+            <td>存活步数，上限 1000</td>
+            <td>应向 1000 靠。长期几百：还在摔，GAE 里大量 $d_t=1$ 的切断。</td>
+          </tr>
+          <tr>
+            <td><code>Loss/surrogate</code></td>
+            <td>$L^{\mathrm{CLIP}}$</td>
+            <td>在 0 附近小幅波动。突然爆大：比率整体跑飞，信任域破了。</td>
+          </tr>
+          <tr>
+            <td><code>Loss/value_function</code></td>
+            <td>$L^{V}$</td>
+            <td>先降后缓。一直很大：$\hat R$ 尺度怪，或 Critic 观测缺关键量。</td>
+          </tr>
+          <tr>
+            <td><code>Loss/entropy</code></td>
+            <td>$H[\pi]$</td>
+            <td>从高慢慢降。掉到接近 0：$\sigma$ 塌了，探索死亡。</td>
+          </tr>
+          <tr>
+            <td><code>Loss/learning_rate</code></td>
+            <td>KL 调度后的 $\alpha$</td>
+            <td>在 $10^{-5}$～$10^{-2}$ 间游。长期钉在下限：每步 KL 都超标，检查奖励数量级。</td>
+          </tr>
+          <tr>
+            <td><code>Policy/mean_noise_std</code></td>
+            <td>$\mathrm{mean}(\sigma)$</td>
+            <td>从 1 缓慢下降。这是探索强度，不是误差。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>20.5 把整门课收成一条链</h3>
+      <div class="card">
+        <p>
+          我们要最大化 $J(\theta)=\mathbb{E}_{\tau\sim\pi_\theta}[\sum\gamma^t r_t]$。
+          物理不可微，所以对 $J$ 的积分做对数导数技巧，得到
+          $\nabla J=\mathbb{E}[\sum\nabla\log\pi(a_t\mid s_t)\,G_t]$。
+        </p>
+        <p>
+          $G_t$ 太吵，减掉只依赖状态的 $V(s)$，期望不变、方差下降，权重变成优势 $A=Q-V$。
+          $V$ 由 Critic 学，$A$ 由 GAE 从 TD 误差递推出来：
+          $\hat A_t=\delta_t+\gamma\lambda(1-d_t)\hat A_{t+1}$。
+        </p>
+        <p>
+          同一批数据要多用几次，于是用重要性采样把目标改成 $\mathbb{E}[r(\theta)A]$。
+          比率一次不能走远，于是用 clip 做成近端目标 $L^{\mathrm{CLIP}}$。
+          再加上价值回归和熵，得到可以反传的总损失。
+        </p>
+        <p>
+          在这套 G1 代码里，上述期望用 4096 个并行环境、每个 24 步的样本来近似。
+          每一步动作是 29 维高斯残差，经 PD 在 200 Hz 物理里执行；
+          观测对策略闭卷、对价值开卷。采完就算 GAE，打乱后做 20 次 Adam，扔掉数据，再采。
+        </p>
+      </div>
+      <div class="say">
+        若某一段又读成了「定义 + 结论」，停下来回到该讲的推导。
+        公式不是用来背的：每一条都对应「我们当时卡在哪，于是不得不写出这一步」。
+        能把卡点和这一步对上，PPO 对你就不再是黑盒。
+      </div>
+    </section>
+
+    <footer>
+      环境与奖励：<code>velocity_env_cfg.py</code>，细则见 <a href="./rewards_guide.html">RewardsCfg 手册</a>。<br />
+      算法配置：<code>tasks/locomotion/agents/rsl_rl_ppo_cfg.py</code>。<br />
+      训练入口：<code>scripts/rsl_rl/train.py</code>。<br />
+      推导对应的实现：<code>rsl_rl/algorithms/ppo.py</code>、
+      <code>rsl_rl/storage/rollout_storage.py</code>、
+      <code>rsl_rl/runners/on_policy_runner.py</code>、
+      <code>rsl_rl/modules/actor_critic.py</code>。
+    </footer>
+  </div>
+</body>
+</html>

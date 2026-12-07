@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>从人体动作到机器人参考轨迹 · 第一性原理交互指南（Stage 1）</title>
+  <script>
+    (function () {
+      function applyStandaloneTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        if (cs.getPropertyValue("--background").trim()) return;
+        var tokens = {
+          "--background": "#0b0e14",
+          "--card": "#131720",
+          "--content": "#181d28",
+          "--sidebar": "#10141c",
+          "--border": "#263042",
+          "--card-border": "#222b3a",
+          "--foreground": "#e6edf3",
+          "--muted-foreground": "#94a3b8",
+          "--placeholder": "#64748b",
+          "--code-foreground": "#93c5fd",
+          "--primary": "#2563eb",
+          "--primary-foreground": "#ffffff",
+          "--secondary": "#1e293b",
+          "--secondary-foreground": "#e2e8f0",
+          "--accent": "#1e2636",
+          "--link": "#60a5fa",
+          "--success": "#22c55e",
+          "--warning": "#f59e0b",
+          "--error": "#ef4444",
+          "--chart-1": "#3b82f6",
+          "--chart-2": "#10b981",
+          "--chart-3": "#f59e0b",
+          "--chart-4": "#a855f7",
+          "--chart-5": "#ec4899",
+          "--chart-6": "#06b6d4"
+        };
+        var root = document.documentElement.style;
+        for (var k in tokens) root.setProperty(k, tokens[k]);
+        root.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        root.fontSize = "14px";
+        root.colorScheme = "dark";
+      }
+      if (window.parent === window) {
+        applyStandaloneTheme();
+      } else {
+        document.addEventListener("DOMContentLoaded", applyStandaloneTheme);
+      }
+    })();
+  </script>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+    }
+    .step-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 0.75rem;
+    }
+    .block-goal { border-left: 4px solid var(--chart-1); background: color-mix(in srgb, var(--chart-1) 7%, var(--card)); }
+    .block-wall { border-left: 4px solid var(--error); background: color-mix(in srgb, var(--error) 7%, var(--card)); }
+    .block-aha  { border-left: 4px solid var(--success); background: color-mix(in srgb, var(--success) 7%, var(--card)); }
+    .block-code { border-left: 4px solid var(--chart-4); background: color-mix(in srgb, var(--chart-4) 7%, var(--card)); }
+    .lab-panel  {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+    }
+    .term-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 12px;
+      background: var(--secondary);
+      color: var(--link);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .term-chip:hover {
+      background: var(--accent);
+      border-color: var(--link);
+    }
+    pre code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--code-foreground);
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    input[type="range"] {
+      accent-color: var(--chart-1);
+    }
+    .hl-mark {
+      background: color-mix(in srgb, var(--warning) 35%, transparent);
+      color: var(--foreground);
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[var(--primary)] selection:text-[var(--primary-foreground)]">
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--sidebar)]/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-bold text-sm"
+             style="background: color-mix(in srgb, var(--chart-1) 20%, var(--card)); color: var(--link); border: 1px solid var(--border);">
+          S1
+        </div>
+        <div class="min-w-0">
+          <div class="text-sm sm:text-base font-bold truncate">人体动作 / 动捕 / 跳舞视频 → 机器人参考动作</div>
+          <div class="text-xs text-[var(--muted-foreground)] truncate">
+            Stage 1 · 第一性原理奠基者路线 · 结合 <span class="mono text-[var(--link)]">mjlab</span> 源码实证
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <nav role="tablist" aria-label="视图模式" class="flex items-center gap-1.5 bg-[var(--content)] p-1 rounded-lg border border-[var(--border)]">
+        <button type="button" role="tab" id="tab-narrative" aria-selected="true" onclick="setMode('narrative')"
+                class="px-3 py-1.5 rounded-md text-xs font-medium transition">
+          9 站推演路线
+        </button>
+        <button type="button" role="tab" id="tab-map" aria-selected="false" onclick="setMode('map')"
+                class="px-3 py-1.5 rounded-md text-xs font-medium transition">
+          全景演进图
+        </button>
+        <button type="button" role="tab" id="tab-glossary" aria-selected="false" onclick="setMode('glossary')"
+                class="px-3 py-1.5 rounded-md text-xs font-medium transition">
+          术语词典
+        </button>
+      </nav>
+    </div>
+
+    <!-- Progress bar (Narrative mode only) -->
+    <div id="progress-wrap" class="h-1 bg-[var(--content)] w-full">
+      <div id="progress-bar" class="h-full transition-all duration-300" style="width: 11.1%; background: var(--chart-1);"></div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="max-w-7xl mx-auto px-4 py-5">
+    <!-- MODE 1: NARRATIVE -->
+    <section id="view-narrative" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Narrow-pane Collapsible Roadmap (< 1024px) -->
+      <div class="lg:hidden col-span-1">
+        <button type="button" onclick="toggleMobileNav()"
+                class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-medium">
+          <span id="mobile-nav-label">第 1 / 9 站 · 从世界到骨架</span>
+          <span id="mobile-nav-chevron" class="text-[var(--muted-foreground)]">展开目录 ▾</span>
+        </button>
+        <div id="mobile-nav-panel" class="hidden mt-2 p-2 rounded-lg bg-[var(--sidebar)] border border-[var(--border)] space-y-1"></div>
+      </div>
+
+      <!-- Desktop Sticky Roadmap (>= 1024px) -->
+      <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-3">
+        <div class="step-card p-3">
+          <div class="flex items-center justify-between mb-2 px-1">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">奠基者路线图</span>
+            <span id="station-counter" class="text-xs mono text-[var(--link)]">1 / 9</span>
+          </div>
+          <div id="desktop-roadmap" class="space-y-1"></div>
+        </div>
+
+        <div class="step-card p-3 text-xs text-[var(--muted-foreground)] space-y-2">
+          <div class="font-semibold text-[var(--foreground)]">快捷键与阅读提示</div>
+          <div class="flex items-center justify-between">
+            <span>上一站 / 下一站</span>
+            <span class="mono text-[var(--link)]">← / →</span>
+          </div>
+          <div class="leading-relaxed">
+            每一站都按 <span class="text-[var(--chart-1)]">目标</span> → <span class="text-[var(--error)]">撞墙</span> → <span class="text-[var(--success)]">破局思想</span> → <span class="text-[var(--chart-4)]">代码真身</span> 四步推演。点击文中术语胶囊可即时弹出通俗释义。
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Chapter Content -->
+      <main id="main-content" class="col-span-1 lg:col-span-9 space-y-4 min-w-0">
+        <div id="station-container" class="space-y-4"></div>
+
+        <!-- Bottom Prev / Next Bar -->
+        <div class="flex items-center justify-between gap-3 pt-2 pb-8">
+          <button type="button" id="btn-prev" onclick="stepStation(-1)"
+                  class="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--accent)] disabled:opacity-40 disabled:cursor-not-allowed transition">
+            ← 上一站
+          </button>
+          <div id="bottom-hint" class="text-xs text-[var(--muted-foreground)] text-center hidden sm:block">
+            按键盘 ← / → 快速切换站点
+          </div>
+          <button type="button" id="btn-next" onclick="stepStation(1)"
+                  class="px-4 py-2 rounded-lg text-xs font-medium transition"
+                  style="background: var(--primary); color: var(--primary-foreground);">
+            下一站 →
+          </button>
+        </div>
+      </main>
+    </section>
+
+    <!-- MODE 2: BIRD'S-EYE EVOLUTION MAP -->
+    <section id="view-map" class="hidden space-y-5 pb-10">
+      <div class="step-card p-5">
+        <h2 class="text-base font-bold mb-1">全景因果演进图：一根管线看懂「人类像素 → 机器人控制张量」</h2>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          从手机拍的跳舞视频或动捕房里的反光球出发，每一级都在解决上一级留下的物理、几何或工程瓶颈。点击任意一行卡片可直接跳回对应站点精读（含交互实验室）。
+        </p>
+      </div>
+
+      <!-- Visual Data-Shape Pipeline Banner -->
+      <div class="step-card p-4 overflow-x-auto">
+        <div class="text-xs font-semibold text-[var(--muted-foreground)] mb-3">核心数据形态接力棒（以 Unitree G1 · 29 DOF · 50 Hz 为例）</div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-semibold text-[var(--chart-1)]">① 原始采集</div>
+            <div class="mono text-[var(--muted-foreground)]">RGB视频 / 3D Marker</div>
+          </div>
+          <span class="text-[var(--muted-foreground)]">→</span>
+          <div class="px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-semibold text-[var(--chart-6)]">② SMPL 人体</div>
+            <div class="mono text-[var(--muted-foreground)]">(β:10, θ:72, t:3)</div>
+          </div>
+          <span class="text-[var(--muted-foreground)]">→</span>
+          <div class="px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-semibold text-[var(--chart-3)]">③ 重定向 CSV</div>
+            <div class="mono text-[var(--muted-foreground)]">[T, 3+4+29] @30Hz</div>
+          </div>
+          <span class="text-[var(--muted-foreground)]">→</span>
+          <div class="px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-semibold text-[var(--chart-2)]">④ NPZ / Packed</div>
+            <div class="mono text-[var(--muted-foreground)]">71 floats/帧 @50Hz</div>
+          </div>
+          <span class="text-[var(--muted-foreground)]">→</span>
+          <div class="px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-semibold text-[var(--chart-4)]">⑤ 实时 GPU FK</div>
+            <div class="mono text-[var(--muted-foreground)]">14 Bodies×13 @4096 envs</div>
+          </div>
+          <span class="text-[var(--muted-foreground)]">→</span>
+          <div class="px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-semibold text-[var(--chart-5)]">⑥ 策略输入+奖励</div>
+            <div class="mono text-[var(--muted-foreground)]">cmd(58)+anchor_b(9)</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="map-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- MODE 3: GLOSSARY -->
+    <section id="view-glossary" class="hidden space-y-4 pb-10">
+      <div class="step-card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold">通俗术语词典</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">支持多关键词空格 AND 检索（例如输入 <span class="mono text-[var(--link)]">四元数 wxyz</span> 或 <span class="mono text-[var(--link)]">足底</span>）</p>
+          </div>
+          <span id="glossary-count" class="text-xs mono text-[var(--link)]"></span>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <input id="glossary-search" type="text" placeholder="搜索术语、英文缩写或通俗类比…"
+                 oninput="renderGlossary()"
+                 class="flex-1 min-w-[200px] px-3 py-2 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--link)]" />
+          <div id="glossary-cats" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+      <div id="glossary-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+  </div>
+
+  <!-- Inline Term Quick-View Modal -->
+  <div id="term-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+       onclick="if(event.target===this) closeTermModal()">
+    <div class="step-card max-w-lg w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="modal-cat" class="text-xs px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--link)]"></span>
+          <h3 id="modal-title" class="text-base font-bold mt-1.5"></h3>
+        </div>
+        <button type="button" onclick="closeTermModal()"
+                class="px-2 py-1 rounded text-xs bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--accent)]">
+          关闭 ✕
+        </button>
+      </div>
+      <div class="text-xs leading-relaxed text-[var(--foreground)]" id="modal-def"></div>
+      <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs space-y-1">
+        <div class="font-semibold text-[var(--chart-3)]">生活类比</div>
+        <div class="text-[var(--muted-foreground)] leading-relaxed" id="modal-analogy"></div>
+      </div>
+      <div class="flex justify-end">
+        <button type="button" onclick="jumpToGlossaryFromModal()"
+                class="text-xs text-[var(--link)] hover:underline">
+          在术语词典中查看全部 →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Safe Code Copy Store (never embed raw code in onclick attributes)
+    // =========================================================================
+    var CODE_STORE = [];
+    function registerCode(snippet) {
+      CODE_STORE.push(snippet);
+      return CODE_STORE.length - 1;
+    }
+    function copyById(btn, id) {
+      var text = CODE_STORE[id] || "";
+      function done(ok) {
+        var orig = btn.getAttribute("data-orig") || "复制代码";
+        btn.textContent = ok ? "已复制 ✓" : "复制受限";
+        setTimeout(function () { btn.textContent = orig; }, 1600);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }).catch(function () {
+          fallbackCopy(text, done);
+        });
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, cb) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        cb(!!ok);
+      } catch (e) {
+        cb(false);
+      }
+    }
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function highlightRaw(rawText, tokens) {
+      if (!tokens || !tokens.length) return esc(rawText);
+      var escapedPatterns = tokens.map(function (t) {
+        return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      });
+      var re = new RegExp("(" + escapedPatterns.join("|") + ")", "gi");
+      var out = "";
+      var last = 0;
+      var m;
+      while ((m = re.exec(rawText)) !== null) {
+        if (m.index > last) out += esc(rawText.slice(last, m.index));
+        out += '<mark class="hl-mark">' + esc(m[0]) + "</mark>";
+        last = re.lastIndex;
+        if (m[0].length === 0) { re.lastIndex++; }
+      }
+      if (last < rawText.length) out += esc(rawText.slice(last));
+      return out;
+    }
+
+    // =========================================================================
+    // Glossary Data
+    // =========================================================================
+    var GLOSSARY = [
+      {
+        id: "smpl",
+        term: "SMPL / SMPL-X",
+        cat: "上游人类建模",
+        def: "Skinned Multi-Person Linear Model，计算机视觉与机器人界最通用的 3D 参数化人体模型。用约 10 维体型参数 β 描述高矮胖瘦，用 24×3=72 维姿态参数 θ（轴角）描述关节旋转，再加 3 维根部平移 t。",
+        analogy: "就像电子游戏的「通用捏人模板」：不管视频里是姚明还是小学生在跳街舞，都能先抽离出身高胖瘦（β），把纯粹的动作（θ）装进同一个标准容器里。"
+      },
+      {
+        id: "hmr",
+        term: "HMR / GVHMR / WHAM",
+        cat: "上游人类建模",
+        def: "从单目普通 2D 视频（如手机拍的跳舞视频）恢复出全局世界坐标系下 3D 人体运动（SMPL 序列）的神经网络流水线。GVHMR/WHAM 会结合相机 SLAM 或重力方向估计，消除镜头晃动造成的漂移。",
+        analogy: "相当于一个懂解剖学的「空间侦探」：只看平面视频里人的剪影和地板透视，就能脑补出每一帧这个人在 3D 房间里的精确站位和关节弯曲。"
+      },
+      {
+        id: "retargeting",
+        term: "运动重定向 (Motion Retargeting)",
+        cat: "跨物种翻译",
+        def: "把源骨架（人类 SMPL/BVH）的动作翻译成目标骨架（如 Unitree G1 29 自由度机器人）合法关节角序列的过程。主流做法是先做体型比例缩放，再逐帧求解带约束的全身逆运动学（IK）优化（如 GMR、Mink）。",
+        analogy: "就像让一个「只有木偶铰链关节、身高 1.3 米的提线木偶」去模仿 1.8 米人类舞者——你不能硬照抄肩膀角度，而要调整提线让手脚在空间里的相对神韵和落脚点对齐。"
+      },
+      {
+        id: "foot_skating",
+        term: "足底滑步与穿模 (Foot Skating / Penetration)",
+        cat: "跨物种翻译",
+        def: "重定向或视频估计中常见的运动学瑕疵：支撑脚在地面上像溜冰一样打滑（速度不为 0），或者脚底板陷进 z < 0 的地下，或者整个人悬空飘浮。",
+        analogy: "就像劣质 3D 动画里人物走路时脚底沾了肥皂或陷入地板。在纯动画里只是难看，但在物理仿真里会让机器人瞬间绊倒或被地面弹飞。"
+      },
+      {
+        id: "ik",
+        term: "逆运动学 (IK, Inverse Kinematics)",
+        cat: "跨物种翻译",
+        def: "已知「手和脚应该在 3D 空间的哪里（任务空间目标）」，反过来求解「每个电机应该转多少度（关节空间 qpos）」的非线性优化问题。",
+        analogy: "你想伸手去拿桌上的水杯（目标位置），大脑会自动反推出肩膀抬多高、手肘弯多少度、手腕转几度——这就是 IK。"
+      },
+      {
+        id: "fk",
+        term: "正运动学 (FK, Forward Kinematics)",
+        cat: "运动学引擎",
+        def: "已知根节点位姿和所有关节角度 qpos，顺着父子连杆树逐级相乘刚体变换，算出全身每个刚体（如手腕、脚踝、躯干）在世界坐标系下的位置、姿态与速度。mjlab 在 GPU 上用 ForwardKinematics 实时计算。",
+        analogy: "已知机械臂每个舵机的角度，沿着「底座→大臂→小臂→夹爪」一路几何递推，就能唯一算出夹爪尖端在哪——比 IK 简单得多，且有解析闭式解。"
+      },
+      {
+        id: "qpos",
+        term: "广义坐标 (Generalized Coordinates / qpos)",
+        cat: "运动学引擎",
+        def: "完整描述浮动基座机器人构型的最小坐标集合：根节点 3D 位置 (3) + 根节点四元数 (4) + 所有铰链关节角度 (J)。对 G1 而言是 3 + 4 + 29 = 36 个数。",
+        analogy: "就像折纸的「折痕角度清单」：只要记录底板放哪、朝哪，以及每条折痕折了几度，整张立体折纸的每个角在哪就完全确定了，无需存每个角的坐标。"
+      },
+      {
+        id: "quat_order",
+        term: "四元数排列 (xyzw vs wxyz)",
+        cat: "数学与数值",
+        def: "单位四元数用 4 个数表示 3D 旋转，但不同生态实部 w 的位置相反：Unitree CSV / ROS / SciPy / Isaac 常用 (x, y, z, w)，而 MuJoCo / mjlab 统一采用 (w, x, y, z)。转换时必须重排索引 [3, 0, 1, 2]。",
+        analogy: "就像日期里的「月/日/年」和「年/月/日」——数字完全一样，写反顺序就把 1 月 12 日变成 12 月 1 日；四元数写反顺序会把正立的机器人直接拧成麻花。"
+      },
+      {
+        id: "slerp",
+        term: "球面线性插值 (SLERP)",
+        cat: "数学与数值",
+        def: "Spherical Linear Interpolation，沿着 4D 单位球面上的最短大圆弧以恒定角速度在两个四元数之间插值。用于把 30Hz 视频动作升采样到 50Hz 物理控制频率。",
+        analogy: "从北京飞纽约，飞机不是直接挖一条穿透地心的直线隧道（那是 LERP），而是贴着地球表面的最短大圆弧匀速飞行（这就是 SLERP）。"
+      },
+      {
+        id: "so3_deriv",
+        term: "SO(3) 流形求导 (_so3_derivative)",
+        cat: "数学与数值",
+        def: "计算离散旋转序列角速度的正确数学方法：先求相对旋转四元数 q_rel = q_{t+1} ⊗ q_{t-1}*，再通过旋转对数映射（axis_angle_from_quat）转成 3D 轴角向量，除以 2Δt 得到世界系 3D 角速度 ω。",
+        analogy: "想知道陀螺每秒绕哪个轴转多少弧度，不能把两张角度快照直接相减，而要问「从上一帧转到下一帧，需要绕哪根轴转几度」，再除以时间间隔。"
+      },
+      {
+        id: "packed",
+        term: "紧凑动作包 (Packed Motions)",
+        cat: "大规模数据工程",
+        def: "由 mjlab/scripts/pack_motions.py 将成千上万个零散 .npz 剪辑沿时间轴拼成 6 个连续 .npy 文件，并配 motion_ends.npy 记录每段剪辑的结束帧索引，消除海量小文件 I/O 瓶颈。",
+        analogy: "把 2 万首单曲零散 MP3 打包成一整盘带「曲目时间索引表」的连续母带：启动时一口气顺序读进内存，播放时看索引表就知道哪一帧换歌。"
+      },
+      {
+        id: "anchor_rel",
+        term: "锚点相对坐标对齐 (Anchor Relative Frame)",
+        cat: "RL 追踪机制",
+        def: "在计算全身 14 个刚体追踪误差前，先把参考动作的水平位置 (x, y) 和航向角 (yaw) 对齐到机器人当前的锚点刚体（G1 为 torso_link），但严格保留参考高度 z 以及横滚/俯仰角（roll/pitch）。",
+        analogy: "学跳广场舞时你比领舞往左偏了一步、歪了 10 度：好老师不会逼你一个飞扑跳回原地，而是以你当前站位为基准继续对照手脚动作（但你弯腰驼背或蹲太低还是会扣分）。"
+      },
+      {
+        id: "rot6d",
+        term: "6D 连续旋转表示 (6D Rotation)",
+        cat: "数学与数值",
+        def: "把 3×3 旋转矩阵的前两列（6 个浮点数）直接展平喂给神经网络（observations.py 中的 mat[..., :2]）。它完全消除了欧拉角万向节锁，也消除了四元数 q 与 -q 表示同一旋转的双覆盖跳变。",
+        analogy: "只要告诉别人你的「正前方指哪（3 个数）」和「左手边指哪（3 个数）」，头顶朝哪就自动唯一确定了，而且无论怎么旋转都不会出现数值突变。"
+      },
+      {
+        id: "rsi",
+        term: "参考状态初始化 (RSI)",
+        cat: "RL 追踪机制",
+        def: "Reference State Initialization，源自 DeepMimic。每次环境重置时不从第 0 帧开始，而是随机抽取参考动作中间的某一帧，直接把机器人瞬间摆放（teleport）到该帧的姿势与速度上开练。",
+        analogy: "练一首 3 分钟的高难钢琴曲，不需要每次弹错第 2 分钟的高潮就从头弹起——直接把琴谱翻到第 2 分钟那一段反复攻克。"
+      },
+      {
+        id: "adaptive_sampling",
+        term: "自适应难例采样 (Adaptive Failure Sampling)",
+        cat: "RL 追踪机制",
+        def: "将整条参考轨迹按每 0.2 秒切分成若干 bin，统计每个 bin 的历史摔倒频率（EMA 平滑 + 截断上限 + 均匀保底 + 非因果前瞻卷积核），让训练算力自动聚焦在最容易失败的片段及其起跳准备阶段。",
+        analogy: "错题本机制：哪道大题老做错，不仅把这道题多刷几遍，还把前两步的「审题与起手式」一起多刷，同时偶尔抽查简单题防止遗忘。"
+      },
+      {
+        id: "asym_ac",
+        term: "非对称 Actor-Critic",
+        cat: "RL 追踪机制",
+        def: "Actor（真机部署的策略网络）只看真机能测到的带噪声本体感知 + 局部目标指令；Critic（仅在仿真训练时打分的价值网络）额外偷看无噪声的全身 14 刚体精确状态，大幅加速 PPO 收敛。",
+        analogy: "运动员（Actor）比赛时只能凭自己耳蜗平衡感和肌肉记忆做动作；训练场的教练（Critic）可以戴着上帝视角全息眼镜精准打分，帮运动员更快进步。"
+      },
+      {
+        id: "kin_vs_dyn",
+        term: "运动学幽灵 vs 动力学追踪",
+        cat: "核心第一性原理",
+        def: "重定向得到的参考动作只是「运动学（Kinematics）」——只管几何位置对不对，不管重力、摩擦、惯量和电机力矩；RL 训练出的策略是「动力学（Dynamics）」控制器——在物理定律约束下用电机力矩去逼近幽灵轨迹。",
+        analogy: "运动学参考动作就像在空中投影出的全息舞者（Ghost），它永远不会摔倒；真实机器人是有重量会滑倒的钢铁身躯，RL 策略负责算出「每一步该怎么发力蹬地，才能既不摔倒又跟上全息投影」。"
+      }
+    ];
+
+    // =========================================================================
+    // 9 Stations Data (100% Source-Grounded in mjlab + Upstream Ecosystem)
+    // =========================================================================
+    var CODE_CSV_LOAD = registerCode(
+`# src/mjlab/scripts/csv_to_npz.py
+# Unitree CSV 每行 36 列: [pos(3), quat_xyzw(4), joint_pos(29)]
+self.motion_base_poss_input = motion[:, :3]
+self.motion_base_rots_input = motion[:, 3:7][:, [3, 0, 1, 2]]  # xyzw -> wxyz!
+self.motion_dof_poss_input  = motion[:, 7 : 7 + len(JOINT_NAMES)]
+
+# 1. 重采样到 output_fps (默认 30Hz -> 50Hz)
+num_frames = math.floor(self.duration / self.output_dt + 1e-6) + 1
+self.motion_base_poss = self._lerp(...)   # 欧氏空间线性插值
+self.motion_base_rots = self._slerp(...)  # S^3 球面最短弧插值
+self.motion_dof_poss  = self._lerp(...)
+
+# 2. 流形求导得到世界系 3D 角速度 omega (rad/s)
+q_prev, q_next = rotations[:-2], rotations[2:]
+q_rel = quat_mul(q_next, quat_conjugate(q_prev))
+omega = axis_angle_from_quat(q_rel) / (2.0 * dt)`
+    );
+
+    var CODE_PACK = registerCode(
+`# src/mjlab/scripts/pack_motions.py
+FIELDS = ("joint_pos", "joint_vel", "root_pos_w",
+          "root_quat_w", "root_lin_vel_w", "root_ang_vel_w")
+
+# 所有剪辑沿时间轴拼成 6 个连续 .npy，并记录每个剪辑的结束帧边界
+lengths = np.array([clip["joint_pos"].shape[0] for clip in per_clip], dtype=np.int64)
+np.save(os.path.join(out, "motion_ends.npy"), np.cumsum(lengths))
+
+# 运行时严格校验关节名顺序完全一致 (commands.py)
+if joints != fk.joint_names:
+  raise ValueError(f"motion joints {joints} are not the robot's {fk.joint_names}")`
+    );
+
+    var CODE_FK = registerCode(
+`# src/mjlab/tasks/tracking/mdp/commands.py
+fk = ForwardKinematics(
+  env.sim.mj_model,
+  self.robot.indexing.body_ids,
+  self.robot.indexing.joint_q_adr,
+  self.body_indexes,     # Unitree G1: 14 个核心追踪刚体
+  device=self.device,
+)
+# 编译为单个融合 CUDA Kernel，4096 个并行环境一步算完全身位姿+速度！
+self._body_state = torch.compile(
+  self.motion.body_state,
+  dynamic=True,
+  options={"max_fusion_size": 512},
+  disable=not self.device.startswith("cuda"),
+)`
+    );
+
+    var CODE_ANCHOR = registerCode(
+`# src/mjlab/tasks/tracking/mdp/commands.py (lines 533-542)
+# 水平 (x, y) 对齐机器人当前锚点，但高度 z 严格锁死参考高度！
+delta_pos_w = robot_anchor_pos_w_repeat
+delta_pos_w[..., 2] = anchor_pos_w_repeat[..., 2]
+
+# 旋转只对齐航向角 yaw，严格保留参考的 roll / pitch（防歪斜！）
+delta_ori_w = yaw_quat(
+  quat_mul(robot_anchor_quat_w_repeat, quat_inv(anchor_quat_w_repeat))
+)
+
+self.body_quat_relative_w = quat_mul(delta_ori_w, self.body_quat_w)
+self.body_pos_relative_w = delta_pos_w + quat_apply(
+  delta_ori_w, self.body_pos_w - anchor_pos_w_repeat
+)`
+    );
+
+    var CODE_ADAPTIVE = registerCode(
+`# src/mjlab/tasks/tracking/mdp/commands.py (lines 181, 376-393)
+# 按每 0.2 秒切分时间桶 (step_dt = 0.02s -> 每桶 10 帧)
+self.bin_count = int(self.motion.time_step_total // (0.2 / env.step_dt)) + 1
+
+# 1. 截断尖峰防遗忘 + 均匀保底
+failed = torch.clamp(self.bin_failed_count, max=self.cfg.adaptive_clip * failed.mean())
+probs  = failed + self.cfg.adaptive_uniform_ratio / float(self.bin_count)
+
+# 2. 非因果指数核卷积：失败桶把概率向前传播到「起跳准备帧」
+probs = F.conv1d(F.pad(probs[None, None], (0, K - 1), mode="replicate"), kernel).view(-1)
+probs = probs / probs.sum()`
+    );
+
+    var CODE_OBS = registerCode(
+`# src/mjlab/tasks/tracking/mdp/observations.py & commands.py
+# 1. 关节参考目标 (58 dims = 29 joint_pos + 29 joint_vel)
+def command(self) -> torch.Tensor:
+  return torch.cat([self.joint_pos, self.joint_vel], dim=1)
+
+# 2. 参考锚点在机器人局部坐标系下的相对位置 (3 dims) 与 6D 相对姿态 (6 dims)
+pos, ori = subtract_frame_transforms(
+  command.robot_anchor_pos_w, command.robot_anchor_quat_w,
+  command.anchor_pos_w,       command.anchor_quat_w,
+)
+rot6d = matrix_from_quat(ori)[..., :2].reshape(ori.shape[0], -1)  # 无 q/-q 跳变！`
+    );
+
+    var CODE_ENV_LOOP = registerCode(
+`# src/mjlab/tasks/tracking/tracking_env_cfg.py
+# 物理仿真 200Hz (timestep=0.005), 策略控制 50Hz (decimation=4 -> step_dt=0.02s)
+# 动作空间: 目标关节角 = default_pos + action * G1_ACTION_SCALE (PD 控制器跟踪)
+rewards = {
+  "motion_global_root_pos": weight=0.5, std=0.3,
+  "motion_global_root_ori": weight=0.5, std=0.4,
+  "motion_body_pos":        weight=1.0, std=0.3,  # 基于 anchor 相对对齐
+  "motion_body_ori":        weight=1.0, std=0.4,
+  "motion_body_lin_vel":    weight=1.0, std=1.0,
+  "motion_body_ang_vel":    weight=1.0, std=3.14,
+  "joint_limit":            weight=-10.0,         # 硬机械限位惩罚
+  "self_collisions":        weight=-10.0,         # 肢体自碰撞惩罚 (>10N)
+}`
+    );
+
+    var STATIONS = [
+      {
+        num: 1,
+        short: "多源输入 → 统一数字人",
+        title: "第一站 · 从世界到骨架：跳舞视频与动捕如何统一成「3D 数字人」？",
+        subtitle: "所有人类动作数据在进入机器人世界之前，必须先跨过第一道门：消解传感器差异。",
+        terms: ["smpl", "hmr", "foot_skating"],
+        goal: "我们手里的人类动作素材五花八门：手机拍的抖音跳舞视频（2D RGB 像素）、动捕棚里的 Vicon/OptiTrack 光学反光球（3D 点云）、惯性动捕服（Xsens IMU 四元数）、甚至 VR 头显手柄。我们的原始目标是：把这些完全不同模态的素材，全部压缩成一种**统一、干净、世界坐标系下连续的 3D 人体运动表达**。",
+        wall: "如果直接拿原始数据去教机器人，立刻撞上三堵墙：① **普通视频只有 2D 像素**——深度是模糊的，镜头还会跟着舞者晃动（人往前走 2 米，镜头也往前跟了 2 米，画面里人看起来像原地踏步）；② **光学动捕测的是皮肤表面反光球的 3D 坐标**，不是骨头关节角，而且不同动捕棚贴点数量从 39 个到 67 个各不相同；③ **演员高矮胖瘦千差万别**，1.9 米舞者的步幅和 1.6 米舞者的步幅直接混用，后续流程根本无从下手。",
+        aha: "引入**参数化人体模型 SMPL / SMPL-X**作为整个生态的「通用中间语言（IR）」！SMPL 的天才之处在于**彻底解耦了「你是谁」和「你在做什么」**：用 10 维体型向量 $β$ 吸收身高、腿长、肩宽，用 24 个关节的轴角 $θ ∈ ℝ⁷²$ + 全局根部平移 $t ∈ ℝ³$ 纯粹表达动作。于是所有上游管线殊途同归：\n• **光学动捕（AMASS / LAFAN1）**：通过 MoSh++ 优化反推出每帧的 $(β, θ, t)$ 或标准 BVH 骨架。\n• **单目跳舞视频（GVHMR / WHAM / TRAM）**：先做 2D 关键点检测 + 相机轨迹估计（消除镜头移动）+ 重力方向对齐，再用时序 Transformer 回归世界坐标系下的 SMPL 序列，顺便把遮挡帧和飘浮帧修平滑。",
+        codeNote: "在 mjlab 生态中，这一步属于「上游感知与数据准备层」：视频经由 GVHMR / WHAM 转成 SMPL `.pkl/.npz`，或直接使用 AMASS（SMPL）/ LAFAN1（BVH）标准动作库，然后交给下一站的「重定向器（Retargeter）」翻译成机器人的专属 CSV。",
+        codeId: null,
+        lab: null,
+        mapWall: "视频缺深度/镜头晃动，动捕贴点不统一，演员体型各异",
+        mapAha: "SMPL 参数化人体解耦体型 β 与姿态 θ，作为统一中间表示",
+        mapOut: "GVHMR / WHAM / AMASS → SMPL (β, θ, t)"
+      },
+      {
+        num: 2,
+        short: "跨物种翻译 (Retargeting)",
+        title: "第二站 · 跨物种翻译：人体骨架如何重定向到机器人电机？",
+        subtitle: "人类有球窝关节和 1.75 米身高，Unitree G1 只有 29 个单轴铰链和 1.30 米身高——硬抄角度必死。",
+        terms: ["retargeting", "ik", "foot_skating", "qpos"],
+        goal: "现在我们有了标准的 3D 人体动作序列（SMPL 或 BVH），下一步必须把它「翻译」成目标机器人的关节语言：对 Unitree G1 来说，就是每一帧确定 **36 个数字**——骨盆根节点在世界里的位置 `(x, y, z)`、姿态四元数 `(qx, qy, qz, qw)`，以及全身 **29 个铰链电机的目标角度**。",
+        wall: "初学者最常想的是「把人的膝盖角直接赋给机器人膝盖，把人的肩膀角拆成欧拉角赋给机器人肩膀」——结果惨不忍睹：① **拓扑不对等**：人类肩膀是一个 3 自由度球窝关节，3 根旋转轴交于一点；机器人肩膀是 3 个独立单轴电机串联，彼此之间有真实的金属连杆偏置（offset），转轴顺序和零位定义完全不同；② **比例失调导致穿模与悬空**：人腿长 0.9 米、G1 腿长 0.65 米，照抄髋/膝角度后，迈大步时机器人的脚要么深深插进地板（$z < 0$），要么离地悬空 15 厘米；③ **越界与自碰撞**：人类劈叉、抱臂动作轻松超限或让机器人小臂直接穿过胸口。",
+        aha: "采用**「两阶段缩放 + 任务空间加权全身逆运动学（Whole-Body Optimization IK）」**（代表工具：GMR / Mink / PHC Retargeting）：\n1. **先对齐体型比例**：不要直接拿 1.8 米的人去配 1.3 米的机器人！先按比例缩放人体各段骨长（或在 SMPL 上优化一个与 G1 身高腿长一致的 $β_robot$），把人类关键点（骨盆、双脚、双膝、躯干、双肘、双手）投影到与机器人等比例的 3D 目标位置。\n2. **逐帧带约束 IK 优化**：在每一帧求解机器人广义坐标 $q_t$，同时最小化「脚掌/躯干/手腕的 3D 位置误差 + 关键连杆朝向误差 + 相邻帧平滑正则 $λ‖q_t - q_{t-1}‖²$」，并施加硬约束 $q_min ≤ q_t ≤ q_max$。\n3. **地面接触后处理**：检测支撑脚接触相位，微调整体根部高度 $z$，确保最低足底紧贴地面 $z = 0$，消除悬空与穿模。",
+        codeNote: "重定向器的标准交付物是 **Unitree 广义坐标 CSV 文件**（无表头，每行 36 列逗号分隔）：前 3 列为根位置，第 4–7 列为 `xyzw` 四元数，第 8–36 列严格按 `src/mjlab/scripts/csv_to_npz.py` 中 `JOINT_NAMES` 的 29 个关节顺序排列（左腿6 + 右腿6 + 腰3 + 左臂7 + 右臂7）。",
+        codeId: null,
+        lab: "lab-retarget",
+        mapWall: "拓扑不同（球窝 vs 串联铰链）、腿长比例不同导致穿模/滑步",
+        mapAha: "骨长比例缩放 + 任务空间加权全身 IK 优化 + 地面接触贴合",
+        mapOut: "GMR / Mink → Unitree CSV [T, 3+4+29]"
+      },
+      {
+        num: 3,
+        short: "升频插值与 SO(3) 求导",
+        title: "第三站 · 时空对齐与流形求导：把 30Hz 静态 CSV 变成 50Hz 物理状态",
+        subtitle: "视频只有 30Hz 且没有速度；如果用小学算术直接插值和相减，四元数会原地爆炸。",
+        terms: ["quat_order", "slerp", "so3_deriv"],
+        goal: "重定向导出的 CSV 往往沿用视频帧率（如 30 FPS），而且每行只存了「位置和角度」，既没有线速度也没有角速度。但 `mjlab` 的强化学习策略运行在 **50 Hz (`step_dt = 0.02s`)**，且需要完整的位姿 + 速度（twist & `joint_vel`）来提供观测和计算速度追踪奖励。我们要把粗糙的 CSV 转换成精确对齐 50 Hz 的 `.npz` 文件。",
+        wall: "这里藏着机器人工程里最经典的**三个隐形地雷**：\n1. **四元数顺序地雷**：Unitree/Isaac 生态的 CSV 是 `xyzw`，而 MuJoCo 和 `mjlab` 全部是 `wxyz`——漏掉一步列重排，加载出来机器人直接扭曲翻转。\n2. **四元数线性插值（LERP）地雷**：把两帧四元数按比例直接加权平均，结果不在单位球面上（模长 $< 1$）；更致命的是四元数双覆盖特性（$q$ 和 $-q$ 表示同一朝向），一旦两帧点积 $q₀ · q₁ < 0$，线性插值会绕着地球**反向多转 360°**，出现瞬移抽搐！\n3. **角速度直接相减地雷**：对四元数做 `(q[t+1] - q[t-1]) / (2*dt)` 得到的是 4 维欧氏向量 $q̇$，根本不是 MuJoCo 需要的 3D 世界系角速度 $ω ∈ ℝ³$（rad/s）！",
+        aha: "严格区分**欧氏空间**与**旋转流形 $SO(3)$**：\n• **坐标与关节角（欧氏空间）**：用线性插值 `_lerp` 升频，并用 `torch.gradient(..., spacing=output_dt)` 中心差分求速度。\n• **根姿态四元数（$S³$ 流形）**：先重排 `[:, [3, 0, 1, 2]]` 转为 `wxyz`；升频采用**球面线性插值 `quat_slerp`**（自动选最短大圆弧）；求角速度用 **`_so3_derivative`**：先算跨两帧的相对旋转 $q_rel = q_{t+1} ⊗ q_{t-1}*$，再用对数映射 `axis_angle_from_quat(q_rel)` 投回切空间，最后除以 $2Δt$！\n• **浮点边界防丢帧细节**：计算输出帧数时加上 `1e-6` 容差（`math.floor(duration / output_dt + 1e-6) + 1`），防止 `2.3 / 0.02 = 114.99999999999999` 误砍掉最后一帧。",
+        codeNote: "完全落地在 `src/mjlab/scripts/csv_to_npz.py` 的 `MotionLoader` 类（注意它与运行时加载器同名）。产出包含 `fps`、`joint_names`、`joint_pos`、`joint_vel`、`root_pos_w`、`root_quat_w`、`root_lin_vel_w`、`root_ang_vel_w` 8 个键的 `/tmp/motion.npz`，可选渲染预览视频并上传至 W&B Registry。",
+        codeId: CODE_CSV_LOAD,
+        lab: "lab-slerp",
+        mapWall: "帧率不匹配(30→50Hz)、xyzw/wxyz 错位、四元数不能 LERP/直接相减",
+        mapAha: "SLERP 球面插值 + SO(3) 李代数相对旋转求导 _so3_derivative",
+        mapOut: "csv_to_npz.py → motion.npz (8 keys @ 50Hz)"
+      },
+      {
+        num: 4,
+        short: "海量动作库打包与边界保护",
+        title: "第四站 · 从单支舞到十万段动作库：如何突破 I/O 墙与跨段瞬移？",
+        subtitle: "一段舞只需几百 KB，但要做通用全身控制器（如 AMASS 全集），天真加载法会让训练卡死在启动阶段。",
+        terms: ["packed", "qpos"],
+        goal: "如果我们不只教机器人跳一支舞，而是喂给它成千上万段不同动作（走路、跑步、转身、格斗、舞蹈，总计上千万帧），训练启动时必须秒级加载进显存，并在随机采样播放时保证每段动作干干净净互不干扰。",
+        wall: "直接把 20,000 个 `.npz` 文件丢给训练脚本会撞上两堵墙：① **碎片化 I/O 爆炸**：每个 `.npz` 都是一个 ZIP 压缩包，启动时执行 20,000 次打开+解压系统调用，光读数据就要卡好几分钟；② **拼接后的边界污染**：把所有动作首尾拼成一条大张量后，如果某个环境刚好播到「第 1 段剪辑的最后一帧」，下一拍 `time_steps += 1` 就会直接滑进「第 2 段剪辑的第 0 帧」——机器人上一帧还在蹲地，下一帧目标突然瞬移到起跳空中！",
+        aha: "双管齐下——**离线扁平打包 + 边界索引表 + 严格 Schema 校验**：\n1. **离线合并（`pack_motions.py`）**：用多线程一次性把上万个 `.npz` 解压并沿时间轴拼成 **6 个无压缩连续 `.npy` 大文件**，同时写一个 `motion_ends.npy = np.cumsum(lengths)` 记录每段剪辑的精确边界帧号和 `joint_names.json`。\n2. **秒级顺序读**：运行时 `MotionLoader` 检测到传入的是目录，只需 **6 次顺序读取**即可直接送入 GPU 显存。\n3. **零串台护栏**：重置采样若落到某段剪辑最后一帧（`torch.isin(frames, motion_ends - 1)`）自动退回一帧；每步结束由 `motion_end` 终止项检查 `torch.isin(time_steps + 1, motion_ends)`，触发正常 `time_out` 截断（Bootstrap 价值而非惩罚摔倒！）。同时启动时强制比对 `clip_joints == fk.joint_names`，防止拿别的机器人或顺序错乱的数据集静默训废。",
+        codeNote: "离线工具在 `src/mjlab/scripts/pack_motions.py`；运行时统一加载器在 `src/mjlab/tasks/tracking/mdp/commands.py` 的 `MotionLoader`（第 52–116 行），兼容单 `.npz`、通配符 glob 和 packed 目录三种形态。",
+        codeId: CODE_PACK,
+        lab: null,
+        mapWall: "海量 .npz 压缩包导致 I/O 卡死；拼接后跨剪辑帧发生瞬移污染",
+        mapAha: "拼接成 6 个连续 .npy + motion_ends.npy 边界截断 + 关节名强校验",
+        mapOut: "pack_motions.py + commands.py::MotionLoader"
+      },
+      {
+        num: 5,
+        short: "为什么不存全身坐标？实时 GPU FK",
+        title: "第五站 · 显存瘦身 6.5 倍的秘诀：运行时融合正运动学（ForwardKinematics）",
+        subtitle: "奖励函数需要追踪全身 14 个刚体的 3D 位姿与速度，为什么 .npz 文件里压根没存它们？",
+        terms: ["fk", "qpos"],
+        goal: "训练人形机器人模仿动作时，光比较「关节角度差」远远不够——髋关节偏了 5°，顺着大腿小腿放大到脚踝就是 8 厘米的偏移，足以踩空摔倒！因此奖励函数必须直接比对全身 **14 个关键刚体**（骨盆、躯干、双髋/膝/踝、双肩/肘/腕）在 3D 空间里的位置、朝向、线速度与角速度。",
+        wall: "早期框架（包括初版 BeyondMimic / IsaacGym 管线）的做法是在离线转换脚本里把 MuJoCo 跑一遍，把全身所有刚体（比如 30 个刚体 × 13 维位姿速度 = 390 个浮点数/帧）全部烘焙写进 `.npz` 文件。这导致两个严重后果：① **磁盘与显存爆炸**：1,000 万帧动作只存广义坐标需要 2.8 GB，存满全身刚体会暴涨到 **18+ GB**，直接撑爆单卡显存；② **数据与模型强耦合**：一旦你改了要追踪的刚体列表、或者微调了 URDF/XML 里某个连杆尺寸，以前预处理好的上万条动作文件全部作废重烤！",
+        aha: "**只存最小完备广义坐标（71 floats/帧），运行时用纯 PyTorch 可微正运动学在 GPU 上现算！**\n`mjlab` 从 `env.sim.mj_model` 读取机器人真实的运动学树（`body_parentid`、`body_pos`、`body_quat`、`jnt_axis`、`jnt_pos`、`qpos0`），把每个追踪刚体从根节点出发的路径对齐补齐成统一深度的常量张量 `consts (depth, R, 17)`，然后用 `torch.compile(..., options={\"max_fusion_size\": 512})` 把整趟正运动学和速度递推融合成**单个 CUDA Kernel**。4,096 个并行环境每一步（每 20ms）按当前 `time_steps` 查表 71 维状态，瞬间算出 14 个刚体的精确世界位姿与速度，几乎零额外开销！",
+        codeNote: "核心实现位于 `src/mjlab/utils/forward_kinematics.py` 的 `ForwardKinematics` 类（不到 200 行极其精炼的代码），由 `MotionCommand.__init__` 绑定到 `MotionLoader.body_state` 并经 `torch.compile` 加速。",
+        codeId: CODE_FK,
+        lab: null,
+        mapWall: "离线烘焙全身刚体导致显存暴涨 6.5×，且修改 XML 后数据全部失效",
+        mapAha: "只存 71 维广义坐标，运行时用 torch.compile 融合 GPU 正运动学现算",
+        mapOut: "utils/forward_kinematics.py::ForwardKinematics"
+      },
+      {
+        num: 6,
+        short: "锚点相对对齐防漂移崩溃",
+        title: "第六站 · 参考动作的「漂移灾难」：为什么必须做锚点相对坐标对齐？",
+        subtitle: "机器人跳舞时不小心往左滑了 20 厘米，参考动作该留在原地罚死它，还是跟着它平移？",
+        terms: ["anchor_rel", "kin_vs_dyn"],
+        goal: "现在每个并行环境每一步都有了两套全身 14 刚体的世界坐标：一套是参考幽灵的 `body_pos_w / body_quat_w`，另一套是物理仿真里真实机器人的 `robot_body_pos_w / robot_body_quat_w`。我们要计算全身追踪误差，给 PPO 提供平滑且可学习的梯度。",
+        wall: "假设这是一段 10 秒的街舞。第 3 秒机器人落地打滑，整个人在地板上往左偏了 25 cm、身体朝向顺时针歪了 15°。如果直接拿**固定在世界坐标系里的原始参考刚体**算误差，哪怕机器人接下来手脚动作做得 100% 标准，全身 14 个部位依然全都在疯狂扣分！策略为了挽回这 14 个部位的惩罚，会被迫做出极其危险的「飞扑横跳」去追赶幽灵——结果 0.2 秒内彻底失去平衡摔死，训练完全无法收敛。",
+        aha: "**分离「全局定位纠偏」与「局部身形模仿」——锚点水平与航向对齐（Anchor-Relative Alignment）！**\n选中机器人躯干 `torso_link` 作为**锚点刚体（Anchor Body）**：\n1. **水平位置 $(x, y)$ 跟着机器人走，但高度 $z$ 严格锁死参考值**！这样横移漂移不会毁掉全身奖励，但你敢偷懒不蹲下、或者跳得不够高，高度误差照样严惩。\n2. **水平朝向（Yaw）跟着机器人转，但俯仰/横滚（Roll/Pitch）严格保留参考值**！这样转歪一点还能继续优雅跳完，但身体倾斜快摔倒时姿态误差照样拉满。\n3. 用这一组对齐后的 `body_pos_relative_w / body_quat_relative_w` 去算 14 个刚体的高权重身形奖励（权重 1.0），同时再给锚点本身留一份温和的全局追踪奖励（权重 0.5）慢慢把机器人拉回正轨！",
+        codeNote: "位于 `src/mjlab/tasks/tracking/mdp/commands.py` 的 `update_relative_body_poses()`（第 514–542 行），配合 `rewards.py` 中的 `motion_relative_body_position_error_exp` 与 `motion_relative_body_orientation_error_exp`。",
+        codeId: CODE_ANCHOR,
+        lab: "lab-anchor",
+        mapWall: "轻微滑步漂移导致 14 个刚体全员暴扣分，诱导策略飞扑摔倒",
+        mapAha: "水平 XY 与 Yaw 对齐机器人躯干，严格保留 Z 高度与 Roll/Pitch",
+        mapOut: "commands.py::update_relative_body_poses()"
+      },
+      {
+        num: 7,
+        short: "RSI 与自适应难例采样",
+        title: "第七站 · 怎么练才学得会高难动作？参考状态初始化与自适应采样",
+        subtitle: "一段 20 秒的舞里只有第 14 秒有一个高难旋转跳，从头练一万遍机器人永远活不到第 14 秒。",
+        terms: ["rsi", "adaptive_sampling"],
+        goal: "4,096 个并行仿真环境每次摔倒或超时重置（Reset）时，我们必须决定：把这个机器人放到参考动作的**哪一帧**、以什么姿势重新开始？",
+        wall: "三种天真方案各有死穴：\n1. **总是从第 0 帧开始（`start`）**：前 5 秒动作还没稳之前，机器人根本见不到第 14 秒的旋转跳；等好不容易练到第 14 秒，每次练 1 次高难动作都要先浪费 14 秒跑前面早就烂熟的铺垫。\n2. **纯均匀随机起点（`uniform`）**：虽然解决了见不到后半段的问题，但等 90% 的简单步法学会后，90% 的 GPU 算力仍然浪费在刷简单题上，最难的那 1 秒钟梯度被严重稀释。\n3. **只按失败率采样不做保护**：所有环境瞬间塌缩到最难的 1 帧上死磕，结果把前面学会的动作全忘光（灾难性遗忘），甚至根本没练过「起跳前 0.5 秒怎么助跑」！",
+        aha: "**RSI 瞬移初始化 + 带四大护栏的自适应难例采样（Adaptive Bin Sampling）**：\n1. **切桶统计**：把整段动作按每 `0.2 秒`（50Hz 下每 10 帧）切成一个时间桶 `bin`，用指数滑动平均（`adaptive_alpha=0.001`）记录每个桶的失败热度。\n2. **防塌缩截断 + 均匀保底**：把异常高失败桶封顶在均值 100 倍（`adaptive_clip=100.0`），并混入 `adaptive_uniform_ratio=0.1` 的均匀底噪防止遗忘。\n3. **非因果前瞻卷积核（关键巧思！）**：用指数衰减核 `kernel[i] ∝ 0.8^i` 做右填充卷积——如果第 $t$ 桶老摔倒，会自动提高它**前面若干个准备桶**的采样概率！让机器人从助跑起跳开始练起，而不是直接空降在摔倒的瞬间。\n4. **带噪瞬移初始化**：抽中目标帧后，把机器人直接写入该帧的参考状态（裁剪到 `soft_joint_pos_limits` 内），再叠加小幅随机位姿/速度/关节角扰动（`pose_range`, `velocity_range`, `joint_position_range`），强迫策略学会「哪怕开局有点歪也能迅速救回来」！",
+        codeNote: "实现于 `src/mjlab/tasks/tracking/mdp/commands.py` 的 `_adaptive_sampling`、`_sample_bins`、`_resample_command` 与 `_write_reference_state_to_sim`；播放评估时（`play=True`）自动切回 `sampling_mode=\"start\"` 并关闭所有随机扰动。",
+        codeId: CODE_ADAPTIVE,
+        lab: null,
+        mapWall: "从头练遇不到难帧；纯均匀浪费算力；纯按失败采样导致遗忘与缺助跑",
+        mapAha: "0.2s 分桶 EMA + 截断/均匀保底 + 非因果前瞻卷积核 + 带噪 RSI 瞬移",
+        mapOut: "commands.py::_adaptive_sampling() & _resample_command()"
+      },
+      {
+        num: 8,
+        short: "喂给神经网络的精确张量",
+        title: "第八站 · 最后一公里：参考动作究竟以什么张量形态喂给策略网络？",
+        subtitle: "不能把世界坐标和原始四元数直接塞进 MLP——看看真正输入神经网络的每一个维度。",
+        terms: ["rot6d", "asym_ac"],
+        goal: "每一拍（20 ms），我们要把当前帧的参考动作信息，和机器人自己的传感器读数拼成一个 1D 浮点张量，送给 PPO 的 Actor 网络输出下一拍电机动作。",
+        wall: "直接把参考动作的 `root_pos_w (3)`、`root_quat_w (4)` 塞给神经网络会踩中三大坑：① **破坏空间不变性**：如果网络记住的是「世界坐标 `x=3.2` 时抬左脚」，那换个方向起跳它就懵了；② **四元数双覆盖不连续**：$q$ 和 $-q$ 代表同一个 3D 朝向，微小的旋转越过边界时数值可能从 `+0.99` 瞬间跳变到 `-0.99`，把连续激活函数的 MLP 彻底搅乱；③ **真机传感器缺口**：仿真里我们可以作弊知道全身 14 个刚体的毫米级坐标，但真机 Unitree G1 身上只有 IMU 和关节编码器！",
+        aha: "**局部坐标系相对指令 + 6D 连续旋转 + 非对称 Actor-Critic**：\n以 Unitree G1（29 DOF）为例，参考动作进入 **Actor（可部署到真机）** 的精炼形态只有 **67 个数字**（无里程计时甚至缩减为 **64 个**！）：\n• `command` (**58 维**)：当前参考帧的 `joint_pos (29)` + `joint_vel (29)`——告诉策略「此刻各关节目标摆到哪、有多快」。\n• `motion_anchor_pos_b` (**3 维**)：用 `subtract_frame_transforms` 把参考躯干位置变换到**机器人自身躯干坐标系**下（例如「参考躯干在我正前方 3cm、上方 1cm」），天然满足平移与旋转不变性！（若 `has_state_estimation=False`，直接删掉该项与 `base_lin_vel`，实现纯本体无定位真机部署！）\n• `motion_anchor_ori_b` (**6 维**)：相对旋转矩阵的前两列 `mat[..., :2]`，数学上连续且唯一，零符号跳变！\n• **Critic 特权视角**：训练时的 Critic 网络不加噪声，且额外注入无噪的全身 14 刚体局部坐标 `robot_body_pos_b (42维)` 和 6D 朝向 `robot_body_ori_b (84维)`，帮它精准估值而不拖累真机部署。",
+        codeNote: "定义在 `src/mjlab/tasks/tracking/mdp/observations.py` 与 `tracking_env_cfg.py` 的 `actor_terms` / `critic_terms` 中，并在 `config/g1/env_cfgs.py` 支持 `has_state_estimation` 开关。",
+        codeId: CODE_OBS,
+        lab: null,
+        mapWall: "世界坐标破坏不变性；四元数 q/-q 跳变害惨 MLP；真机缺少全局视觉追踪",
+        mapAha: "本体相对位置 + 6D 旋转矩阵前两列 + 非对称 Actor/Critic 架构",
+        mapOut: "observations.py + tracking_env_cfg.py (67/64 dims)"
+      },
+      {
+        num: 9,
+        short: "从运动学幻影到动力学闭环",
+        title: "第九站 · 终极闭环：为什么「参考动作」绝不能直接发给电机？",
+        subtitle: "千辛万苦算出的 29 个关节参考角，为什么不能直接回放，而必须经过 RL 物理淬炼？",
+        terms: ["kin_vs_dyn", "anchor_rel"],
+        goal: "把前面 8 站串成一个完整的物理闭环：理解「参考动作（Reference Motion）」在整套系统中的真实身份，以及从参考轨迹到真机稳定起舞的最后一步。",
+        wall: "很多人看到第 3 站 `csv_to_npz.py --render True` 渲染出的视频已经丝滑流畅，就会疑惑：「机器人不是已经照着 CSV 跳得很完美了吗？把那 29 个关节角直接发给真机电机不就行了？」\n答案是 **0.5 秒内必摔无疑**！因为渲染视频只是把 `qpos` 硬塞进运动学画面（没有跑物理重力与碰撞），它是一个**运动学幽灵（Ghost）**：① 重定向时人类和机器人的质量分布、质心位置（CoM）、脚底接触面积完全不同，幽灵单脚站立时质心往往落在支撑多边形外面；② 幽灵无视地面摩擦、电机最大力矩、关节阻尼与通信延迟；③ 一旦外界有轻微推力或地板微斜，开环回放没有任何平衡反馈能力。",
+        aha: "**参考动作不是死板的电机命令，而是强化学习的「全息领舞教练（Ghost Guide）」！**\n在 `mjlab` 中，物理仿真以 **200 Hz (`dt=0.005s`)** 真实计算重力、惯量、地面摩擦与接触反力，RL 策略以 **50 Hz (`decimation=4`)** 闭环运行：\n1. **输入层**：策略看着当前幽灵目标（`command` + `anchor_b`）+ 自身真实平衡态（IMU、关节角/速、上一步动作）。\n2. **输出层**：策略输出的不是死抄参考角，而是经过物理权衡的**纠偏目标关节角**（`default_pos + action * G1_ACTION_SCALE`）交给底层 PD 控制器转化为真实力矩。\n3. **裁判层（奖励 + 早停 + 域随机化）**：6 项指数跟踪奖励拉着机器人贴近幽灵；`joint_limit (-10)`、`self_collisions (-10)`、`action_rate_l2 (-0.1)` 守住硬件安全底线；`bad_anchor_pos_z_only (>0.25m)`、`bad_anchor_ori (>0.8)`、`ee_body_pos (>0.25m)` 及时止损；`push_robot`、`foot_friction (0.3~1.2)`、`base_com`、`encoder_bias` 随机扰动逼出真机鲁棒性。\n最终，PPO 把「可能违反物理定律的人类动作」翻译成了「**既像人类一样丝滑、又严格满足牛顿力学与电机极限的动力学控制策略**」！",
+        codeNote: "完整的任务组装位于 `src/mjlab/tasks/tracking/tracking_env_cfg.py` 与 `config/g1/env_cfgs.py`，一条命令 `uv run train Mjlab-Tracking-Flat-Unitree-G1 --registry-name ...` 即可拉起 4,096 个并行物理世界开启淬炼！",
+        codeId: CODE_ENV_LOOP,
+        lab: null,
+        mapWall: "纯运动学回放无视重力/质心/摩擦/力矩，遇物理世界 0.5 秒内摔倒",
+        mapAha: "参考动作充当 Ghost 目标 + 奖励/早停裁判，RL 在 200Hz 物理仿真中练出动力学策略",
+        mapOut: "tracking_env_cfg.py + rewards.py + terminations.py"
+      }
+    ];
+
+    // =========================================================================
+    // State & Navigation
+    // =========================================================================
+    var currentMode = "narrative";
+    var currentStation = 0; // 0..8
+    var glossaryCat = "全部";
+    var mobileNavOpen = false;
+    var activeModalTermId = null;
+
+    // Micro-lab states
+    var labRetargetState = { humanH: 178, robotH: 130, autoScale: true, groundSnap: true, kneeBend: 28 };
+    var labSlerpState = { inFps: 30, outFps: 50, frameT: 0.5, deg: 120, flipSign: false };
+    var labAnchorState = { dx: 0.35, dy: 0.20, yawDeg: 28, dz: 0.04 };
+
+    function setMode(mode, skipHash) {
+      currentMode = mode;
+      ["narrative", "map", "glossary"].forEach(function (m) {
+        var view = document.getElementById("view-" + m);
+        var tab = document.getElementById("tab-" + m);
+        var active = m === mode;
+        view.classList.toggle("hidden", !active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) {
+          tab.style.background = "var(--primary)";
+          tab.style.color = "var(--primary-foreground)";
+        } else {
+          tab.style.background = "transparent";
+          tab.style.color = "var(--muted-foreground)";
+        }
+      });
+      document.getElementById("progress-wrap").classList.toggle("hidden", mode !== "narrative");
+      if (mode === "map") renderMap();
+      if (mode === "glossary") renderGlossary();
+      if (!skipHash) syncHash();
+    }
+
+    function goStation(idx, shouldScroll, skipHash) {
+      currentStation = Math.max(0, Math.min(STATIONS.length - 1, idx));
+      if (currentMode !== "narrative") setMode("narrative", true);
+      renderRoadmap();
+      renderStation();
+      if (mobileNavOpen) toggleMobileNav(false);
+      if (!skipHash) syncHash();
+      if (shouldScroll) {
+        var mainEl = document.getElementById("main-content");
+        if (mainEl) mainEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function stepStation(delta) {
+      var next = currentStation + delta;
+      if (next >= 0 && next < STATIONS.length) {
+        goStation(next, true);
+      } else if (next >= STATIONS.length) {
+        setMode("map");
+      }
+    }
+
+    function toggleMobileNav(force) {
+      mobileNavOpen = typeof force === "boolean" ? force : !mobileNavOpen;
+      document.getElementById("mobile-nav-panel").classList.toggle("hidden", !mobileNavOpen);
+      document.getElementById("mobile-nav-chevron").textContent = mobileNavOpen ? "收起目录 ▴" : "展开目录 ▾";
+    }
+
+    function syncHash() {
+      var target = currentMode === "narrative"
+        ? "#station/" + (currentStation + 1)
+        : "#" + currentMode;
+      if (location.hash !== target) {
+        try { history.replaceState(null, "", target); } catch (e) { location.hash = target; }
+      }
+    }
+
+    function loadFromHash() {
+      var h = (location.hash || "").replace(/^#/, "");
+      if (h === "map") { setMode("map", true); return; }
+      if (h === "glossary") { setMode("glossary", true); return; }
+      var m = h.match(/^station\/(\d+)$/);
+      if (m) {
+        var n = parseInt(m[1], 10) - 1;
+        if (n >= 0 && n < STATIONS.length) {
+          goStation(n, false, true);
+          return;
+        }
+      }
+      goStation(0, false, true);
+    }
+
+    // =========================================================================
+    // Render Roadmap & Narrative Station
+    // =========================================================================
+    function renderRoadmap() {
+      var pct = ((currentStation + 1) / STATIONS.length) * 100;
+      document.getElementById("progress-bar").style.width = pct.toFixed(1) + "%";
+      document.getElementById("station-counter").textContent = (currentStation + 1) + " / " + STATIONS.length;
+      document.getElementById("mobile-nav-label").textContent =
+        "第 " + (currentStation + 1) + " / " + STATIONS.length + " 站 · " + STATIONS[currentStation].short;
+
+      var html = STATIONS.map(function (st, i) {
+        var active = i === currentStation;
+        var done = i < currentStation;
+        var badgeStyle = active
+          ? "background: var(--primary); color: var(--primary-foreground);"
+          : done
+            ? "background: color-mix(in srgb, var(--success) 20%, var(--content)); color: var(--success);"
+            : "background: var(--content); color: var(--muted-foreground);";
+        var rowStyle = active
+          ? "background: var(--accent); border-color: var(--link); color: var(--foreground);"
+          : "background: transparent; border-color: transparent; color: var(--muted-foreground);";
+        var labTag = st.lab ? '<span class="ml-auto text-[11px] px-1.5 py-0.5 rounded" style="background: color-mix(in srgb, var(--chart-3) 18%, var(--content)); color: var(--chart-3);">实验</span>' : "";
+        return (
+          '<button type="button" onclick="goStation(' + i + ', true)" ' +
+          (active ? 'aria-current="page" ' : "") +
+          'class="w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-xs transition hover:bg-[var(--accent)]" ' +
+          'style="' + rowStyle + '">' +
+            '<span class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold mono" style="' + badgeStyle + '">' +
+              (done ? "✓" : st.num) +
+            '</span>' +
+            '<span class="truncate font-medium">' + esc(st.short) + '</span>' +
+            labTag +
+          '</button>'
+        );
+      }).join("");
+
+      document.getElementById("desktop-roadmap").innerHTML = html;
+      document.getElementById("mobile-nav-panel").innerHTML = html;
+
+      var btnPrev = document.getElementById("btn-prev");
+      var btnNext = document.getElementById("btn-next");
+      btnPrev.disabled = currentStation === 0;
+      btnNext.textContent = currentStation === STATIONS.length - 1 ? "查看全景演进图 →" : "下一站 →";
+    }
+
+    function formatProse(text) {
+      // Lightweight safe markdown-ish formatter for bold, inline code, and line breaks
+      var parts = text.split("\n");
+      return parts.map(function (line) {
+        var safe = esc(line)
+          .replace(/`([^`]+)`/g, '<code class="mono px-1.5 py-0.5 rounded bg-[var(--content)] text-[var(--code-foreground)] text-[12px]">$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-[var(--foreground)] font-semibold">$1</strong>')
+          .replace(/\$([^$]+)\$/g, '<span class="mono text-[var(--link)]">$1</span>');
+        return '<p class="leading-relaxed">' + safe + "</p>";
+      }).join("");
+    }
+
+    function renderTermChips(termIds) {
+      if (!termIds || !termIds.length) return "";
+      var chips = termIds.map(function (tid) {
+        var found = GLOSSARY.find(function (g) { return g.id === tid; });
+        if (!found) return "";
+        return '<button type="button" class="term-chip" onclick="openTermModal(\'' + found.id + '\')">' +
+               '<span>?</span><span>' + esc(found.term) + '</span></button>';
+      }).join("");
+      return '<div class="flex flex-wrap items-center gap-2 pt-1">' +
+             '<span class="text-xs text-[var(--muted-foreground)]">本站核心术语（点击释义）：</span>' +
+             chips + '</div>';
+    }
+
+    function renderStation() {
+      var st = STATIONS[currentStation];
+      var codeBlockHtml = "";
+      if (st.codeId !== null) {
+        var snippet = CODE_STORE[st.codeId];
+        codeBlockHtml =
+          '<div class="mt-3 rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--content)]">' +
+            '<div class="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)] text-xs text-[var(--muted-foreground)]">' +
+              '<span class="mono">mjlab 源码实证</span>' +
+              '<button type="button" data-orig="复制代码" onclick="copyById(this, ' + st.codeId + ')" ' +
+                      'class="px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--accent)] transition">复制代码</button>' +
+            '</div>' +
+            '<pre class="p-3 text-xs overflow-x-auto whitespace-pre-wrap break-words leading-relaxed"><code>' + esc(snippet) + '</code></pre>' +
+          '</div>';
+      }
+
+      var labHtml = "";
+      if (st.lab === "lab-retarget") labHtml = renderLabRetargetShell();
+      if (st.lab === "lab-slerp") labHtml = renderLabSlerpShell();
+      if (st.lab === "lab-anchor") labHtml = renderLabAnchorShell();
+
+      var html =
+        '<article class="space-y-4">' +
+          // Header Card
+          '<div class="step-card p-5 space-y-2.5">' +
+            '<div class="flex flex-wrap items-center gap-2 text-xs">' +
+              '<span class="px-2 py-0.5 rounded font-bold mono" style="background: color-mix(in srgb, var(--chart-1) 18%, var(--content)); color: var(--link);">STATION ' + st.num + ' / ' + STATIONS.length + '</span>' +
+              (st.lab ? '<span class="px-2 py-0.5 rounded font-medium" style="background: color-mix(in srgb, var(--chart-3) 18%, var(--content)); color: var(--chart-3);">含交互式微实验</span>' : '') +
+            '</div>' +
+            '<h1 class="text-lg sm:text-xl font-bold leading-snug">' + esc(st.title) + '</h1>' +
+            '<p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">' + esc(st.subtitle) + '</p>' +
+            renderTermChips(st.terms) +
+          '</div>' +
+
+          // Block 1: Goal
+          '<div class="step-card block-goal p-4 sm:p-5 space-y-2">' +
+            '<div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style="color: var(--link);">' +
+              '<span>第一步 · 原始目标</span>' +
+            '</div>' +
+            '<div class="text-xs sm:text-sm text-[var(--foreground)] space-y-2">' + formatProse(st.goal) + '</div>' +
+          '</div>' +
+
+          // Block 2: The Wall
+          '<div class="step-card block-wall p-4 sm:p-5 space-y-2">' +
+            '<div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style="color: var(--error);">' +
+              '<span>第二步 · 现实撞墙（天真做法为什么会崩？）</span>' +
+            '</div>' +
+            '<div class="text-xs sm:text-sm text-[var(--foreground)] space-y-2">' + formatProse(st.wall) + '</div>' +
+          '</div>' +
+
+          // Block 3: Aha! Idea
+          '<div class="step-card block-aha p-4 sm:p-5 space-y-2">' +
+            '<div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style="color: var(--success);">' +
+              '<span>第三步 · 闪光思想（破局核心洞察）</span>' +
+            '</div>' +
+            '<div class="text-xs sm:text-sm text-[var(--foreground)] space-y-2">' + formatProse(st.aha) + '</div>' +
+          '</div>' +
+
+          // Optional Embedded Interactive Micro-Lab
+          labHtml +
+
+          // Block 4: Code Grounding
+          '<div class="step-card block-code p-4 sm:p-5 space-y-2">' +
+            '<div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style="color: var(--chart-4);">' +
+              '<span>第四步 · 落到代码里的真身</span>' +
+            '</div>' +
+            '<div class="text-xs sm:text-sm text-[var(--foreground)] space-y-2">' + formatProse(st.codeNote) + '</div>' +
+            codeBlockHtml +
+          '</div>' +
+        '</article>';
+
+      document.getElementById("station-container").innerHTML = html;
+
+      if (st.lab === "lab-retarget") updateLabRetarget();
+      if (st.lab === "lab-slerp") updateLabSlerp();
+      if (st.lab === "lab-anchor") updateLabAnchor();
+    }
+
+    // =========================================================================
+    // MICRO-LAB #1: Retargeting Scale & Foot Penetration (Station 2)
+    // =========================================================================
+    function renderLabRetargetShell() {
+      var s = labRetargetState;
+      return (
+        '<div class="lab-panel p-4 sm:p-5 space-y-4">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">' +
+            '<div>' +
+              '<div class="text-xs font-bold" style="color: var(--chart-3);">交互实验室 #1 · 跨物种比例缩放与足底穿模演示</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] mt-0.5">拖动身高与下蹲角度，直观看见「硬抄人类坐标」与「缩放 + IK 贴地」的云泥之别</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-3 text-xs">' +
+              '<label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="lr-scale" ' + (s.autoScale ? "checked" : "") + ' onchange="labRetargetState.autoScale=this.checked;updateLabRetarget()"> 体型缩放</label>' +
+              '<label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="lr-snap" ' + (s.groundSnap ? "checked" : "") + ' onchange="labRetargetState.groundSnap=this.checked;updateLabRetarget()"> 足底贴地约束</label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">' +
+            '<div class="md:col-span-5 space-y-3 text-xs">' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>人类舞者身高</span><span id="lr-hh-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="155" max="195" value="' + s.humanH + '" class="w-full" oninput="labRetargetState.humanH=+this.value;updateLabRetarget()">' +
+              '</div>' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>机器人身高（Unitree G1 ≈ 130cm）</span><span id="lr-rh-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="110" max="155" value="' + s.robotH + '" class="w-full" oninput="labRetargetState.robotH=+this.value;updateLabRetarget()">' +
+              '</div>' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>动作屈膝幅度</span><span id="lr-kb-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="5" max="65" value="' + s.kneeBend + '" class="w-full" oninput="labRetargetState.kneeBend=+this.value;updateLabRetarget()">' +
+              '</div>' +
+              '<div id="lr-metrics" class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-1.5"></div>' +
+            '</div>' +
+            '<div class="md:col-span-7">' +
+              '<svg id="lr-svg" viewBox="0 0 420 220" class="w-full rounded-lg bg-[var(--card)] border border-[var(--border)]"></svg>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function updateLabRetarget() {
+      var s = labRetargetState;
+      document.getElementById("lr-hh-val").textContent = (s.humanH / 100).toFixed(2) + " m";
+      document.getElementById("lr-rh-val").textContent = (s.robotH / 100).toFixed(2) + " m";
+      document.getElementById("lr-kb-val").textContent = s.kneeBend + "°";
+
+      var scale = s.robotH / s.humanH;
+      var humanLeg = (s.humanH * 0.52) / 100; // meters
+      var robotLeg = (s.robotH * 0.50) / 100;
+      var rad = (s.kneeBend * Math.PI) / 180;
+      var cosB = Math.cos(rad * 0.7);
+      var humanPelvisZ = humanLeg * cosB; // meters above ground (z=0)
+
+      // Naive: copy human root Z directly onto shorter robot
+      var targetPelvisZ = s.autoScale ? humanPelvisZ * scale : humanPelvisZ;
+      var robotFootZ = targetPelvisZ - robotLeg * cosB;
+      if (s.groundSnap) {
+        targetPelvisZ -= robotFootZ;
+        robotFootZ = 0;
+      }
+
+      var statusColor = Math.abs(robotFootZ) < 0.015 ? "var(--success)" : "var(--error)";
+      var statusText = Math.abs(robotFootZ) < 0.015
+        ? "脚掌精准贴地（可直接用于物理训练）"
+        : (robotFootZ > 0
+            ? "悬空飘浮 +" + (robotFootZ * 100).toFixed(1) + " cm（进仿真会高空坠落！）"
+            : "脚底穿模 " + (robotFootZ * 100).toFixed(1) + " cm（进仿真会被地面弹飞！）");
+
+      document.getElementById("lr-metrics").innerHTML =
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">身高缩放比 s = H_robot / H_human</span><span class="mono">' + scale.toFixed(3) + '</span></div>' +
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">人类骨盆高度 z</span><span class="mono">' + humanPelvisZ.toFixed(2) + ' m</span></div>' +
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">机器人骨盆高度 z</span><span class="mono">' + targetPelvisZ.toFixed(2) + ' m</span></div>' +
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">机器人足底高度 z</span><span class="mono font-bold" style="color:' + statusColor + '">' + (robotFootZ >= 0 ? "+" : "") + (robotFootZ * 100).toFixed(1) + ' cm</span></div>' +
+        '<div class="pt-1 border-t border-[var(--border)] font-medium" style="color:' + statusColor + '">' + statusText + '</div>';
+
+      // Draw SVG side-by-side stick figures (ground line at y=185, 1m = 82px)
+      var gy = 185;
+      var ppm = 82;
+      function drawFigure(cx, hMeters, pelvisZ, footZ, color, label) {
+        var fy = gy - footZ * ppm;
+        var py = gy - pelvisZ * ppm;
+        var kneeDx = Math.sin(rad * 0.7) * (hMeters * 0.25) * ppm;
+        var ky = (py + fy) / 2;
+        var torsoLen = hMeters * 0.34 * ppm;
+        var sy = py - torsoLen;
+        var headR = hMeters * 0.075 * ppm;
+        return (
+          '<line x1="' + cx + '" y1="' + py + '" x2="' + (cx + kneeDx) + '" y2="' + ky + '" stroke="' + color + '" stroke-width="4" stroke-linecap="round"/>' +
+          '<line x1="' + (cx + kneeDx) + '" y1="' + ky + '" x2="' + cx + '" y2="' + fy + '" stroke="' + color + '" stroke-width="4" stroke-linecap="round"/>' +
+          '<line x1="' + (cx - 8) + '" y1="' + fy + '" x2="' + (cx + 14) + '" y2="' + fy + '" stroke="' + color + '" stroke-width="4" stroke-linecap="round"/>' +
+          '<line x1="' + cx + '" y1="' + py + '" x2="' + cx + '" y2="' + sy + '" stroke="' + color + '" stroke-width="5" stroke-linecap="round"/>' +
+          '<line x1="' + cx + '" y1="' + (sy + 6) + '" x2="' + (cx + 22) + '" y2="' + (sy + 26) + '" stroke="' + color + '" stroke-width="3.5" stroke-linecap="round"/>' +
+          '<circle cx="' + cx + '" cy="' + (sy - headR - 3) + '" r="' + headR + '" fill="none" stroke="' + color + '" stroke-width="3"/>' +
+          '<circle cx="' + cx + '" cy="' + py + '" r="4" fill="var(--warning)"/>' +
+          '<text x="' + cx + '" y="208" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">' + label + '</text>'
+        );
+      }
+
+      var svg =
+        // Ground plane
+        '<rect x="0" y="' + gy + '" width="420" height="35" fill="var(--content)"/>' +
+        '<line x1="16" y1="' + gy + '" x2="404" y2="' + gy + '" stroke="var(--border)" stroke-width="2" stroke-dasharray="6 4"/>' +
+        '<text x="398" y="' + (gy - 5) + '" text-anchor="end" font-size="10" fill="var(--muted-foreground)">地面 z = 0</text>' +
+        drawFigure(120, s.humanH / 100, humanPelvisZ, 0, "var(--chart-1)", "源人类 SMPL") +
+        '<text x="210" y="105" text-anchor="middle" font-size="18" fill="var(--muted-foreground)">→</text>' +
+        '<text x="210" y="122" text-anchor="middle" font-size="10" fill="var(--link)">' + (s.autoScale ? "缩放+IK" : "硬抄Z") + '</text>' +
+        drawFigure(300, s.robotH / 100, targetPelvisZ, robotFootZ, statusColor, "目标机器人 G1");
+
+      document.getElementById("lr-svg").innerHTML = svg;
+    }
+
+    // =========================================================================
+    // MICRO-LAB #2: SLERP & SO(3) Derivative Lab (Station 3)
+    // =========================================================================
+    function renderLabSlerpShell() {
+      var s = labSlerpState;
+      return (
+        '<div class="lab-panel p-4 sm:p-5 space-y-4">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">' +
+            '<div>' +
+              '<div class="text-xs font-bold" style="color: var(--chart-3);">交互实验室 #2 · 30Hz→50Hz SLERP 重采样与 SO(3) 角速度求导</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] mt-0.5">试试打开「四元数反号 -q 陷阱」，感受 LERP 绕远路爆炸 vs SLERP 走最短大圆弧的差别</div>' +
+            '</div>' +
+            '<label class="flex items-center gap-1.5 text-xs cursor-pointer px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)]">' +
+              '<input type="checkbox" ' + (s.flipSign ? "checked" : "") + ' onchange="labSlerpState.flipSign=this.checked;updateLabSlerp()"> 触发反号陷阱 (q₁ → -q₁)' +
+            '</label>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">' +
+            '<div class="md:col-span-6 space-y-3 text-xs">' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>两帧间真实旋转角 Δθ（绕 Z 轴）</span><span id="ls-deg-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="15" max="165" value="' + s.deg + '" class="w-full" oninput="labSlerpState.deg=+this.value;updateLabSlerp()">' +
+              '</div>' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>插值时刻比例 blend ∈ [0, 1]（例如 30Hz→50Hz 的 0.6）</span><span id="ls-t-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="0" max="100" value="' + Math.round(s.frameT * 100) + '" class="w-full" oninput="labSlerpState.frameT=this.value/100;updateLabSlerp()">' +
+              '</div>' +
+              '<div id="ls-readout" class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-1.5"></div>' +
+            '</div>' +
+            '<div class="md:col-span-6">' +
+              '<svg id="ls-svg" viewBox="0 0 320 210" class="w-full rounded-lg bg-[var(--card)] border border-[var(--border)]"></svg>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function updateLabSlerp() {
+      var s = labSlerpState;
+      document.getElementById("ls-deg-val").textContent = s.deg + "°";
+      document.getElementById("ls-t-val").textContent = s.frameT.toFixed(2);
+
+      // Represent Z-axis rotation as 2D quaternion slice (w = cos(theta/2), z = sin(theta/2))
+      var rad = (s.deg * Math.PI) / 180;
+      var q0 = [1.0, 0.0]; // theta = 0
+      var sign = s.flipSign ? -1.0 : 1.0;
+      var q1 = [sign * Math.cos(rad / 2), sign * Math.sin(rad / 2)];
+      var t = s.frameT;
+
+      // Naive LERP
+      var lw = (1 - t) * q0[0] + t * q1[0];
+      var lz = (1 - t) * q0[1] + t * q1[1];
+      var lNorm = Math.hypot(lw, lz);
+      var lAngleDeg = (2 * Math.atan2(lz, lw) * 180) / Math.PI;
+
+      // Proper SLERP (with shortest-arc dot < 0 flip)
+      var dot = q0[0] * q1[0] + q0[1] * q1[1];
+      var q1s = dot < 0 ? [-q1[0], -q1[1]] : q1;
+      var sAngleDeg = s.deg * t;
+      var sw = Math.cos((sAngleDeg * Math.PI) / 360);
+      var sz = Math.sin((sAngleDeg * Math.PI) / 360);
+
+      // Velocity comparison over 2*dt (dt = 0.02s -> 2*dt = 0.04s)
+      var twoDt = 0.04;
+      var trueOmega = rad / twoDt; // rad/s from SO(3) axis_angle_from_quat(q1 * q0*) / (2*dt)
+      var naiveDqNorm = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / twoDt;
+
+      var normBad = lNorm < 0.85 || s.flipSign;
+      document.getElementById("ls-readout").innerHTML =
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">SLERP 正确朝向（恒为单位模长 1.000）</span><span class="mono font-bold" style="color:var(--success)">' + sAngleDeg.toFixed(1) + '°</span></div>' +
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">LERP 弦上插值模长 ‖q_lerp‖</span><span class="mono font-bold" style="color:' + (normBad ? "var(--error)" : "var(--warning)") + '">' + lNorm.toFixed(3) + (s.flipSign ? "（穿过原点崩溃！）" : "（缩水！）") + '</span></div>' +
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">LERP 实际偏转角</span><span class="mono" style="color:' + (s.flipSign ? "var(--error)" : "var(--muted-foreground)") + '">' + lAngleDeg.toFixed(1) + '°' + (s.flipSign ? "（绕反方向！）" : "") + '</span></div>' +
+        '<div class="pt-1.5 border-t border-[var(--border)] flex justify-between"><span class="text-[var(--muted-foreground)]">SO(3) 真角速度 ω_z (2Δt=0.04s)</span><span class="mono font-bold" style="color:var(--link)">' + trueOmega.toFixed(2) + ' rad/s</span></div>' +
+        '<div class="flex justify-between"><span class="text-[var(--muted-foreground)]">天真相减 ‖(q₁-q₀)/2Δt‖（错误量纲）</span><span class="mono" style="color:var(--error)">' + naiveDqNorm.toFixed(2) + '（非角速度！）</span></div>';
+
+      // Draw unit circle in (w, z) plane: center (160, 110), radius 75
+      var cx = 160, cy = 110, R = 75;
+      function pt(w, z) { return [cx + w * R, cy - z * R]; }
+      var p0 = pt(q0[0], q0[1]);
+      var p1 = pt(q1[0], q1[1]);
+      var p1s = pt(q1s[0], q1s[1]);
+      var pLerp = pt(lw, lz);
+      var pSlerp = pt(sw, sz);
+
+      // Build SLERP arc path from 0 to rad/2
+      var arcPts = [];
+      for (var k = 0; k <= 24; k++) {
+        var a = (rad / 2) * (k / 24);
+        var ap = pt(Math.cos(a), Math.sin(a));
+        arcPts.push((k === 0 ? "M" : "L") + ap[0].toFixed(1) + " " + ap[1].toFixed(1));
+      }
+
+      document.getElementById("ls-svg").innerHTML =
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="4 4"/>' +
+        '<line x1="' + (cx - R - 18) + '" y1="' + cy + '" x2="' + (cx + R + 18) + '" y2="' + cy + '" stroke="var(--border)" stroke-width="1"/>' +
+        '<line x1="' + cx + '" y1="' + (cy - R - 18) + '" x2="' + cx + '" y2="' + (cy + R + 18) + '" stroke="var(--border)" stroke-width="1"/>' +
+        '<text x="' + (cx + R + 6) + '" y="' + (cy + 14) + '" font-size="10" fill="var(--muted-foreground)">+w</text>' +
+        '<text x="' + (cx + 5) + '" y="' + (cy - R - 6) + '" font-size="10" fill="var(--muted-foreground)">+z</text>' +
+        // LERP straight chord
+        '<line x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '" stroke="var(--error)" stroke-width="2" stroke-dasharray="4 3"/>' +
+        // SLERP shortest arc
+        '<path d="' + arcPts.join(" ") + '" fill="none" stroke="var(--success)" stroke-width="3"/>' +
+        // Endpoints
+        '<circle cx="' + p0[0] + '" cy="' + p0[1] + '" r="4.5" fill="var(--link)"/>' +
+        '<circle cx="' + p1[0] + '" cy="' + p1[1] + '" r="4.5" fill="' + (s.flipSign ? "var(--error)" : "var(--link)") + '"/>' +
+        (s.flipSign ? '<circle cx="' + p1s[0] + '" cy="' + p1s[1] + '" r="4" fill="none" stroke="var(--success)" stroke-width="2"/>' : "") +
+        // Current samples
+        '<circle cx="' + pLerp[0] + '" cy="' + pLerp[1] + '" r="5.5" fill="var(--error)"/>' +
+        '<circle cx="' + pSlerp[0] + '" cy="' + pSlerp[1] + '" r="5.5" fill="var(--success)"/>' +
+        // Legend
+        '<rect x="10" y="10" width="120" height="40" rx="6" fill="var(--content)" stroke="var(--border)"/>' +
+        '<circle cx="22" cy="23" r="4" fill="var(--success)"/><text x="32" y="27" font-size="10" fill="var(--foreground)">SLERP（贴球面）</text>' +
+        '<circle cx="22" cy="39" r="4" fill="var(--error)"/><text x="32" y="43" font-size="10" fill="var(--foreground)">LERP（切直线）</text>';
+    }
+
+    // =========================================================================
+    // MICRO-LAB #3: Anchor Relative Alignment & Reward Survival (Station 6)
+    // =========================================================================
+    function renderLabAnchorShell() {
+      var s = labAnchorState;
+      return (
+        '<div class="lab-panel p-4 sm:p-5 space-y-4">' +
+          '<div class="border-b border-[var(--border)] pb-3">' +
+            '<div class="text-xs font-bold" style="color: var(--chart-3);">交互实验室 #3 · 锚点相对对齐（update_relative_body_poses）效果对比</div>' +
+            '<div class="text-xs text-[var(--muted-foreground)] mt-0.5">假设机器人手脚姿势完全正确，但整个人在地板上发生了水平滑步 (Δx, Δy) 与航向偏转 (Δyaw)</div>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">' +
+            '<div class="md:col-span-5 space-y-3 text-xs">' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>水平横向漂移 Δx</span><span id="la-dx-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="-60" max="60" value="' + Math.round(s.dx * 100) + '" class="w-full" oninput="labAnchorState.dx=this.value/100;updateLabAnchor()">' +
+              '</div>' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>航向偏转角 Δyaw</span><span id="la-yaw-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="-90" max="90" value="' + s.yawDeg + '" class="w-full" oninput="labAnchorState.yawDeg=+this.value;updateLabAnchor()">' +
+              '</div>' +
+              '<div>' +
+                '<div class="flex justify-between mb-1"><span>躯干高度误差 Δz（不会被对齐消除！）</span><span id="la-dz-val" class="mono text-[var(--link)]"></span></div>' +
+                '<input type="range" min="0" max="30" value="' + Math.round(s.dz * 100) + '" class="w-full" oninput="labAnchorState.dz=this.value/100;updateLabAnchor()">' +
+              '</div>' +
+              '<div id="la-bars" class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2.5"></div>' +
+            '</div>' +
+            '<div class="md:col-span-7">' +
+              '<svg id="la-svg" viewBox="0 0 380 210" class="w-full rounded-lg bg-[var(--card)] border border-[var(--border)]"></svg>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function updateLabAnchor() {
+      var s = labAnchorState;
+      document.getElementById("la-dx-val").textContent = (s.dx >= 0 ? "+" : "") + s.dx.toFixed(2) + " m";
+      document.getElementById("la-yaw-val").textContent = (s.yawDeg >= 0 ? "+" : "") + s.yawDeg + "°";
+      document.getElementById("la-dz-val").textContent = s.dz.toFixed(2) + " m";
+
+      // 3 representative upper/lower body offsets from torso anchor (meters in local xy)
+      var limbs = [
+        [0, 0],       // torso
+        [-0.28, 0.15], // left hand
+        [0.28, 0.15],  // right hand
+        [-0.12, -0.10],// left foot
+        [0.12, -0.10]  // right foot
+      ];
+      var yaw = (s.yawDeg * Math.PI) / 180;
+      var c = Math.cos(yaw), sn = Math.sin(yaw);
+
+      // World-frame error (naive) vs Anchor-relative error (mjlab)
+      var sqWorld = 0;
+      var sqRel = 0;
+      limbs.forEach(function (pt) {
+        var rx = s.dx + (pt[0] * c - pt[1] * sn);
+        var ry = s.dy + (pt[0] * sn + pt[1] * c);
+        var errW2 = Math.pow(rx - pt[0], 2) + Math.pow(ry - pt[1], 2) + Math.pow(s.dz, 2);
+        var errR2 = Math.pow(s.dz, 2); // local limb pose matches; only z error remains!
+        sqWorld += errW2;
+        sqRel += errR2;
+      });
+      var meanW = sqWorld / limbs.length;
+      var meanR = sqRel / limbs.length;
+      var std = 0.3; // exact std=0.3 from tracking_env_cfg.py!
+      var rewWorld = Math.exp(-meanW / (std * std));
+      var rewRel = Math.exp(-meanR / (std * std));
+      var terminated = s.dz > 0.25; // exact bad_anchor_pos_z_only threshold=0.25!
+
+      document.getElementById("la-bars").innerHTML =
+        '<div>' +
+          '<div class="flex justify-between mb-1"><span class="text-[var(--muted-foreground)]">天真世界系全身奖励 (std=0.3)</span><span class="mono font-bold" style="color:var(--error)">' + rewWorld.toFixed(3) + '</span></div>' +
+          '<div class="h-2 rounded bg-[var(--content)] overflow-hidden"><div class="h-full transition-all" style="width:' + (rewWorld * 100).toFixed(1) + '%; background: var(--error);"></div></div>' +
+        '</div>' +
+        '<div>' +
+          '<div class="flex justify-between mb-1"><span class="text-[var(--muted-foreground)]">mjlab 相对对齐奖励 (std=0.3)</span><span class="mono font-bold" style="color:var(--success)">' + rewRel.toFixed(3) + '</span></div>' +
+          '<div class="h-2 rounded bg-[var(--content)] overflow-hidden"><div class="h-full transition-all" style="width:' + (rewRel * 100).toFixed(1) + '%; background: var(--success);"></div></div>' +
+        '</div>' +
+        '<div class="pt-1 border-t border-[var(--border)] text-[11px]" style="color:' + (terminated ? "var(--error)" : "var(--muted-foreground)") + '">' +
+          (terminated
+            ? "⚠ Δz = " + s.dz.toFixed(2) + "m > 0.25m：触发 bad_anchor_pos_z_only 提前终止！（对齐绝不纵容塌腰/摔倒）"
+            : "提示：横移与转歪时相对奖励保持健康，策略能继续优雅跳完；若拉大 Δz > 0.25m 仍会立刻惩罚并终止。") +
+        '</div>';
+
+      // Top-down SVG view: origin (150, 115), 1m = 130px
+      var ox = 150, oy = 115, ppm = 130;
+      function drawTopDown(cx, cy, ang, color, dash, label) {
+        var ca = Math.cos(ang), sa = Math.sin(ang);
+        function tx(x, y) { return [cx + (x * ca - y * sa) * ppm, cy - (x * sa + y * ca) * ppm]; }
+        var lh = tx(-0.28, 0.16), rh = tx(0.28, 0.16), nose = tx(0, 0.24);
+        var ls = tx(-0.18, 0), rs = tx(0.18, 0);
+        return (
+          '<line x1="' + ls[0] + '" y1="' + ls[1] + '" x2="' + rs[0] + '" y2="' + rs[1] + '" stroke="' + color + '" stroke-width="5" stroke-linecap="round" ' + (dash ? 'stroke-dasharray="4 3"' : '') + '/>' +
+          '<line x1="' + ls[0] + '" y1="' + ls[1] + '" x2="' + lh[0] + '" y2="' + lh[1] + '" stroke="' + color + '" stroke-width="3" stroke-linecap="round"/>' +
+          '<line x1="' + rs[0] + '" y1="' + rs[1] + '" x2="' + rh[0] + '" y2="' + rh[1] + '" stroke="' + color + '" stroke-width="3" stroke-linecap="round"/>' +
+          '<line x1="' + cx + '" y1="' + cy + '" x2="' + nose[0] + '" y2="' + nose[1] + '" stroke="' + color + '" stroke-width="2"/>' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="6" fill="' + color + '"/>' +
+          '<text x="' + cx + '" y="' + (cy + 22) + '" text-anchor="middle" font-size="10" fill="' + color + '">' + label + '</text>'
+        );
+      }
+
+      var rcx = ox + s.dx * ppm;
+      var rcy = oy - s.dy * ppm;
+      document.getElementById("la-svg").innerHTML =
+        '<text x="12" y="18" font-size="10" fill="var(--muted-foreground)">俯视图 (Top-Down XY 平面)</text>' +
+        // Drift line
+        '<line x1="' + ox + '" y1="' + oy + '" x2="' + rcx + '" y2="' + rcy + '" stroke="var(--warning)" stroke-width="1.5" stroke-dasharray="4 3"/>' +
+        // Original world ghost (red)
+        drawTopDown(ox, oy, 0, "var(--error)", true, "原始世界系幽灵") +
+        // Aligned relative ghost (green, slightly offset outline) + robot (blue)
+        drawTopDown(rcx, rcy, yaw, "var(--success)", true, "") +
+        drawTopDown(rcx, rcy, yaw, "var(--chart-1)", false, "机器人 & 对齐后幽灵");
+    }
+
+    // =========================================================================
+    // MODE 2: Bird's-Eye Evolution Map
+    // =========================================================================
+    function renderMap() {
+      var html = STATIONS.map(function (st, i) {
+        return (
+          '<button type="button" onclick="goStation(' + i + ', true)" ' +
+          'class="step-card p-4 text-left hover:border-[var(--link)] transition flex flex-col justify-between gap-3 group">' +
+            '<div class="space-y-2">' +
+              '<div class="flex items-center justify-between">' +
+                '<span class="text-xs font-bold mono px-2 py-0.5 rounded" style="background: color-mix(in srgb, var(--chart-1) 18%, var(--content)); color: var(--link);">第 ' + st.num + ' 站</span>' +
+                '<span class="text-xs text-[var(--muted-foreground)] group-hover:text-[var(--link)]">精读 →</span>' +
+              '</div>' +
+              '<div class="text-sm font-bold text-[var(--foreground)]">' + esc(st.short) + '</div>' +
+              '<div class="text-xs space-y-1.5">' +
+                '<div><span class="font-semibold" style="color:var(--error)">撞墙：</span><span class="text-[var(--muted-foreground)]">' + esc(st.mapWall) + '</span></div>' +
+                '<div><span class="font-semibold" style="color:var(--success)">破局：</span><span class="text-[var(--foreground)]">' + esc(st.mapAha) + '</span></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="pt-2 border-t border-[var(--border)] text-[11px] mono text-[var(--code-foreground)] truncate">' + esc(st.mapOut) + '</div>' +
+          '</button>'
+        );
+      }).join("");
+      document.getElementById("map-cards").innerHTML = html;
+    }
+
+    // =========================================================================
+    // MODE 3: Searchable Glossary
+    // =========================================================================
+    function renderGlossary() {
+      var cats = ["全部"];
+      GLOSSARY.forEach(function (g) { if (cats.indexOf(g.cat) === -1) cats.push(g.cat); });
+
+      document.getElementById("glossary-cats").innerHTML = cats.map(function (c) {
+        var active = c === glossaryCat;
+        return '<button type="button" onclick="glossaryCat=\'' + c + '\';renderGlossary()" ' +
+               'class="px-2.5 py-1 rounded-md text-xs border transition" style="' +
+               (active
+                 ? "background: var(--primary); color: var(--primary-foreground); border-color: var(--primary);"
+                 : "background: var(--content); color: var(--muted-foreground); border-color: var(--border);") +
+               '">' + esc(c) + '</button>';
+      }).join("");
+
+      var rawQuery = (document.getElementById("glossary-search").value || "").trim();
+      var tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+
+      var matches = GLOSSARY.filter(function (g) {
+        if (glossaryCat !== "全部" && g.cat !== glossaryCat) return false;
+        if (!tokens.length) return true;
+        var hay = (g.term + " " + g.cat + " " + g.def + " " + g.analogy).toLowerCase();
+        return tokens.every(function (t) { return hay.indexOf(t.toLowerCase()) !== -1; });
+      });
+
+      document.getElementById("glossary-count").textContent = matches.length + " / " + GLOSSARY.length + " 条";
+
+      if (!matches.length) {
+        document.getElementById("glossary-grid").innerHTML =
+          '<div class="col-span-full step-card p-6 text-center text-xs text-[var(--muted-foreground)]">没有找到匹配的术语，试试缩短关键词或切换到「全部」分类。</div>';
+        return;
+      }
+
+      document.getElementById("glossary-grid").innerHTML = matches.map(function (g) {
+        return (
+          '<div class="step-card p-4 space-y-2">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h3 class="text-sm font-bold text-[var(--foreground)]">' + highlightRaw(g.term, tokens) + '</h3>' +
+              '<span class="text-[11px] px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--link)] shrink-0">' + esc(g.cat) + '</span>' +
+            '</div>' +
+            '<p class="text-xs leading-relaxed text-[var(--foreground)]">' + highlightRaw(g.def, tokens) + '</p>' +
+            '<div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">' +
+              '<span class="font-semibold" style="color:var(--chart-3)">类比：</span>' + highlightRaw(g.analogy, tokens) +
+            '</div>' +
+          '</div>'
+        );
+      }).join("");
+    }
+
+    // =========================================================================
+    // Term Modal
+    // =========================================================================
+    function openTermModal(id) {
+      var g = GLOSSARY.find(function (item) { return item.id === id; });
+      if (!g) return;
+      activeModalTermId = id;
+      document.getElementById("modal-cat").textContent = g.cat;
+      document.getElementById("modal-title").textContent = g.term;
+      document.getElementById("modal-def").textContent = g.def;
+      document.getElementById("modal-analogy").textContent = g.analogy;
+      document.getElementById("term-modal").classList.remove("hidden");
+    }
+
+    function closeTermModal() {
+      document.getElementById("term-modal").classList.add("hidden");
+    }
+
+    function jumpToGlossaryFromModal() {
+      var g = GLOSSARY.find(function (item) { return item.id === activeModalTermId; });
+      closeTermModal();
+      glossaryCat = "全部";
+      setMode("glossary");
+      if (g) {
+        document.getElementById("glossary-search").value = g.term.split(" ")[0];
+        renderGlossary();
+      }
+    }
+
+    // =========================================================================
+    // Keyboard Navigation & Init
+    // =========================================================================
+    document.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) return;
+      if (e.key === "Escape") { closeTermModal(); return; }
+      if (currentMode === "narrative" && document.getElementById("term-modal").classList.contains("hidden")) {
+        if (e.key === "ArrowLeft") { e.preventDefault(); stepStation(-1); }
+        if (e.key === "ArrowRight") { e.preventDefault(); stepStation(1); }
+      }
+    });
+
+    window.addEventListener("hashchange", loadFromHash);
+    loadFromHash();
+  </script>
+</body>
+</html>

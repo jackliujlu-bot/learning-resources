@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mjlab 进阶实战手册：类关系 · 源码实现 · 最佳实践 · 避坑指南</title>
+  <script>
+    // Auto-apply dark theme tokens ONLY when opened standalone outside Antigravity
+    // (preserves host-injected theme variables untouched inside Antigravity side pane).
+    (function () {
+      function applyStandaloneTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        if (cs.getPropertyValue("--background").trim()) return;
+        var tokens = {
+          "--background": "#0b0e14",
+          "--card": "#131720",
+          "--content": "#181d28",
+          "--sidebar": "#10141c",
+          "--border": "#263042",
+          "--card-border": "#222b3a",
+          "--foreground": "#e6edf3",
+          "--muted-foreground": "#94a3b8",
+          "--placeholder": "#64748b",
+          "--code-foreground": "#93c5fd",
+          "--primary": "#2563eb",
+          "--primary-foreground": "#ffffff",
+          "--secondary": "#1e293b",
+          "--secondary-foreground": "#e2e8f0",
+          "--accent": "#1e2636",
+          "--link": "#60a5fa",
+          "--success": "#22c55e",
+          "--warning": "#f59e0b",
+          "--error": "#ef4444",
+          "--chart-1": "#3b82f6",
+          "--chart-2": "#10b981",
+          "--chart-3": "#f59e0b",
+          "--chart-4": "#a855f7",
+          "--chart-5": "#ec4899",
+          "--chart-6": "#06b6d4"
+        };
+        var root = document.documentElement.style;
+        for (var k in tokens) root.setProperty(k, tokens[k]);
+        root.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        root.fontSize = "14px";
+        root.colorScheme = "dark";
+      }
+      if (window.parent === window) {
+        applyStandaloneTheme();
+      } else {
+        document.addEventListener("DOMContentLoaded", applyStandaloneTheme);
+      }
+    })();
+  </script>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .tab-active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .cls-node {
+      transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+    }
+    .cls-node:hover {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .cls-selected {
+      border-color: var(--primary) !important;
+      background-color: color-mix(in srgb, var(--primary) 14%, var(--content)) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
+    }
+    .tag-cfg {
+      background-color: color-mix(in srgb, var(--chart-4) 16%, transparent);
+      color: var(--chart-4);
+      border: 1px solid color-mix(in srgb, var(--chart-4) 40%, transparent);
+    }
+    .tag-run {
+      background-color: color-mix(in srgb, var(--chart-1) 16%, transparent);
+      color: var(--chart-1);
+      border: 1px solid color-mix(in srgb, var(--chart-1) 40%, transparent);
+    }
+    .tag-data {
+      background-color: color-mix(in srgb, var(--success) 16%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
+    }
+    .tag-warn {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent);
+    }
+    .tag-err {
+      background-color: color-mix(in srgb, var(--error) 16%, transparent);
+      color: var(--error);
+      border: 1px solid color-mix(in srgb, var(--error) 42%, transparent);
+    }
+    pre code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .code-bad {
+      border-left: 3px solid var(--error);
+      background-color: color-mix(in srgb, var(--error) 7%, var(--content));
+    }
+    .code-good {
+      border-left: 3px solid var(--success);
+      background-color: color-mix(in srgb, var(--success) 7%, var(--content));
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+        <div class="space-y-1.5 max-w-3xl">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Level 2 · 进阶工程手册</span>
+            <span class="px-2 py-0.5 rounded-md text-xs font-medium tag-data">100% 对照本地 mjlab 源码</span>
+          </div>
+          <h1 class="text-xl font-bold tracking-tight">mjlab 独立开发全攻略：类关系 · 源码实现 · 最佳实践 · 排坑指南</h1>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            带你从“懂大概原理”直接跨到<strong>“能独立新建任务、手写自定义 Term、读懂核心源码、快速排查训练 Bug”</strong>。所有类名、字段名、模板代码均取自你工作区中的真实源码。
+          </p>
+        </div>
+
+        <nav class="flex items-center gap-2 flex-wrap shrink-0">
+          <button id="tab-btn-classes" onclick="switchTab('classes')" class="tab-active px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] cursor-pointer">
+            1. 类关系图谱
+          </button>
+          <button id="tab-btn-cookbook" onclick="switchTab('cookbook')" class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+            2. 独立开发实战 (代码)
+          </button>
+          <button id="tab-btn-practices" onclick="switchTab('practices')" class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+            3. 8 条最佳实践
+          </button>
+          <button id="tab-btn-pitfalls" onclick="switchTab('pitfalls')" class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+            4. 10 大踩坑诊断室
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: CLASS RELATIONSHIP & OWNERSHIP EXPLORER                      -->
+    <!-- =================================================================== -->
+    <section id="panel-classes" class="space-y-4">
+      <!-- Golden Mental Rule Banner -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="text-xs font-bold text-[var(--warning)]">看懂所有类的第一把钥匙：永远先分清「*Cfg 静态图纸」vs「运行时活对象」！</div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            mjlab 里几乎每个核心模块都是<strong>成对出现</strong>的：带 <code class="font-mono text-[var(--code-foreground)]">Cfg</code> 后缀的是纯数据 dataclass（只存参数，能随便 copy / 改字段），不带 <code class="font-mono text-[var(--code-foreground)]">Cfg</code> 的才是持有 GPU 显存和执行逻辑的活对象。点击下方任意类卡片，右侧立刻显示它的<strong>归属关系、核心源码字段与常用调用写法</strong>！
+          </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs shrink-0 flex-wrap">
+          <span class="px-2 py-0.5 rounded font-mono tag-cfg">Cfg 图纸类</span>
+          <span class="px-2 py-0.5 rounded font-mono tag-run">Runtime 控制类</span>
+          <span class="px-2 py-0.5 rounded font-mono tag-data">GPU 显存数据类</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <!-- Left 7 cols: Interactive Ownership Tree -->
+        <div class="xl:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between pb-2 border-b border-[var(--card-border)]">
+            <span class="text-xs font-bold">对象所有权树（谁创建并拥有谁？从 train.py 一路向下）</span>
+            <span class="text-xs text-[var(--muted-foreground)]">点击任意节点查看详情</span>
+          </div>
+
+          <!-- Level 0: Entry -->
+          <div class="space-y-2">
+            <div onclick="selectClass('train_registry')" id="cnode-train_registry" class="cls-node cls-selected p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">入口</span>
+                  <span class="text-xs font-bold font-mono">train.py + register_mjlab_task()</span>
+                </div>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">scripts/train.py</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">按 task_id 查表取出 env_cfg & rl_cfg → 构造 env → 套上 Wrapper → 启动 runner.learn()</p>
+            </div>
+
+            <!-- Arrow down -->
+            <div class="pl-5 border-l-2 border-[var(--border)] space-y-2.5 ml-3">
+
+              <!-- Wrapper & Runner -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div onclick="selectClass('wrapper')" id="cnode-wrapper" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">包装</span>
+                    <span class="text-xs font-bold font-mono">RslRlVecEnvWrapper</span>
+                  </div>
+                  <p class="text-xs text-[var(--muted-foreground)] mt-1">包裹 env；obs → TensorDict；dones = term | trunc</p>
+                </div>
+                <div onclick="selectClass('runner')" id="cnode-runner" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">训练</span>
+                    <span class="text-xs font-bold font-mono">MjlabOnPolicyRunner</span>
+                  </div>
+                  <p class="text-xs text-[var(--muted-foreground)] mt-1">持有 Actor/Critic 网络 + RolloutStorage，循环调 step()</p>
+                </div>
+              </div>
+
+              <!-- Env -->
+              <div onclick="selectClass('env')" id="cnode-env" class="cls-node p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">大总管</span>
+                    <span class="text-xs font-bold font-mono">ManagerBasedRlEnv</span>
+                    <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-cfg">← ManagerBasedRlEnvCfg</span>
+                  </div>
+                  <span class="text-xs font-mono text-[var(--muted-foreground)]">owns: scene, sim, 8×Manager</span>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] mt-1">你代码里随处可见的 <code class="font-mono text-[var(--code-foreground)]">env</code>！是整个 MDP 步进控制器 + 所有 Manager 的共享数据总线。</p>
+              </div>
+
+              <!-- Children of Env -->
+              <div class="pl-5 border-l-2 border-[var(--border)] space-y-2.5 ml-3">
+
+                <!-- 1. Scene Branch -->
+                <div onclick="selectClass('scene')" id="cnode-scene" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">env.scene</span>
+                      <span class="text-xs font-bold font-mono">Scene</span>
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-cfg">← SceneCfg</span>
+                    </div>
+                    <span class="text-xs font-mono text-[var(--muted-foreground)]">scene["robot"] 快捷索引</span>
+                  </div>
+                  <p class="text-xs text-[var(--muted-foreground)] mt-1">物理舞台容器：拼装 MjSpec、管理所有 Entity（机器人/物体）、Terrain 和 Sensor。</p>
+                </div>
+
+                <div class="pl-5 border-l-2 border-[var(--border)] grid grid-cols-1 sm:grid-cols-3 gap-2 ml-3">
+                  <div onclick="selectClass('entity')" id="cnode-entity" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">实体</span>
+                      <span class="text-xs font-bold font-mono">Entity</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] mt-1">持有 EntityIndexing + Actuators + EntityData</p>
+                  </div>
+                  <div onclick="selectClass('entitydata')" id="cnode-entitydata" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-data">数据视图</span>
+                      <span class="text-xs font-bold font-mono">EntityData</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] mt-1">robot.data：所有读写物理属性的门面！</p>
+                  </div>
+                  <div onclick="selectClass('sensor')" id="cnode-sensor" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-data">传感</span>
+                      <span class="text-xs font-bold font-mono">Sensor</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] mt-1">Contact / RayCast / BuiltinSensor</p>
+                  </div>
+                </div>
+
+                <!-- 2. Simulation Branch -->
+                <div onclick="selectClass('sim')" id="cnode-sim" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-data">env.sim</span>
+                      <span class="text-xs font-bold font-mono">Simulation (mjwarp.Model / Data + TorchArray)</span>
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-cfg">← SimulationCfg</span>
+                    </div>
+                  </div>
+                  <p class="text-xs text-[var(--muted-foreground)] mt-1">GPU 物理引擎本体：管理 CUDA Graph 与显存，EntityData 内部直接零拷贝指向它的 data/model。</p>
+                </div>
+
+                <!-- 3. Managers & SceneEntityCfg Branch -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div onclick="selectClass('managers')" id="cnode-managers" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-run">8 大管家</span>
+                      <span class="text-xs font-bold font-mono">ManagerBase + ManagerTermBase</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] mt-1">反向持有 self._env 引用，统一调度函数式/类式 Term。</p>
+                  </div>
+
+                  <div onclick="selectClass('scene_entity_cfg')" id="cnode-scene_entity_cfg" class="cls-node p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] cursor-pointer">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-1.5 py-0.5 rounded text-xs font-mono tag-cfg">选择器</span>
+                      <span class="text-xs font-bold font-mono">SceneEntityCfg</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] mt-1">传进 params 的“正则点名票”，启动时一次性 resolve 成 ID 列表！</p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 5 cols: Class Inspector Panel -->
+        <aside id="class-inspector" class="xl:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+          <!-- populated by JS -->
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: HANDS-ON CODE COOKBOOK (6 STEPS + SOURCE DISSECTIONS)        -->
+    <!-- =================================================================== -->
+    <section id="panel-cookbook" class="hidden space-y-4">
+      <!-- Recipe Selector Pills -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <span class="text-xs font-bold">选择你要动手做的工程任务（点击切换完整带注释源码）</span>
+          <span class="text-xs text-[var(--muted-foreground)]">涵盖：搭任务 + 写自定义 Term + 关键源码剖析</span>
+        </div>
+        <div id="recipe-pills" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Active Recipe View -->
+      <div id="recipe-view" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: 8 ENGINEERING BEST PRACTICES                                 -->
+    <!-- =================================================================== -->
+    <section id="panel-practices" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1">
+        <h2 class="text-base font-bold">mjlab 工程最佳实践（8 条让你少走半年弯路的黄金法则）</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">直接提炼自 mjlab 官方任务（Go1 / G1 velocity & tracking）与核心库源码风格</p>
+      </div>
+      <div id="practices-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: 10 REAL PITFALLS & TROUBLESHOOTING ROOM                      -->
+    <!-- =================================================================== -->
+    <section id="panel-pitfalls" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold">10 大真实踩坑诊断室（按报错/怪现象直接查解药！）</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">每一条都来自官方 FAQ 和源码真实注释：看清错在哪一行、怎么一眼修好</p>
+        </div>
+        <input id="pitfall-search" type="text" oninput="renderPitfalls()" placeholder="搜症状，如：不回原位 / NaN / 漏检 / 旧值 / 索引..."
+          class="w-full sm:w-72 px-3 py-2 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+      </div>
+      <div id="pitfalls-list" class="space-y-3"></div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // TAB 1 DATA: CLASS RELATIONSHIP INSPECTOR
+    // =========================================================================
+    const CLASS_DETAILS = {
+      train_registry: {
+        badge: "总入口 · Registry & CLI",
+        name: "train.py & register_mjlab_task()",
+        file: "src/mjlab/scripts/train.py  |  src/mjlab/tasks/registry.py",
+        what: "当你运行 `uv run train Mjlab-Velocity-Rough-Unitree-Go1` 时，这就是整个程序的第 1 行入口。任务注册表把一个字符串 ID 绑定到 4 样东西：训练 env_cfg、演示 play_env_cfg、PPO 配置 rl_cfg、以及 Runner 类。",
+        relations: [
+          "调用 load_env_cfg(task_id) 拿到 ManagerBasedRlEnvCfg 蓝图",
+          "构造 env = ManagerBasedRlEnv(env_cfg, device=device)",
+          "套壳 env = RslRlVecEnvWrapper(env, clip_actions=...)",
+          "构造 runner = runner_cls(env, rl_cfg, log_dir, device) 并跑 runner.learn()"
+        ],
+        snippet: `# src/mjlab/tasks/velocity/config/go1/__init__.py
+register_mjlab_task(
+    task_id="Mjlab-Velocity-Rough-Unitree-Go1",
+    env_cfg=unitree_go1_rough_env_cfg(),
+    play_env_cfg=unitree_go1_rough_env_cfg(play=True),
+    rl_cfg=unitree_go1_ppo_runner_cfg(),
+    runner_cls=VelocityOnPolicyRunner,
+)`
+      },
+      env: {
+        badge: "大总管 · 核心环境类",
+        name: "ManagerBasedRlEnv (← ManagerBasedRlEnvCfg)",
+        file: "src/mjlab/envs/manager_based_rl_env.py:166",
+        what: "它就是你在所有自定义函数里收到的第一个参数 `env`！很多人搞混 `scene` 和 `env`——记住一句大白话：**scene 只管物理世界里有什么东西（机器人、地板、雷达）；env 是整个强化学习游戏机（左手管 scene + sim 跑物理，右手管 8 个 Manager 算观测/动作/奖励/重置）！**",
+        relations: [
+          "拥有 self.scene (Scene) 和 self.sim (Simulation)",
+          "拥有 8 个 Manager：event_manager, command_manager, action_manager, observation_manager, termination_manager, reward_manager, curriculum_manager, metrics_manager",
+          "拥有核心状态张量：obs_buf, reward_buf, reset_terminated, reset_time_outs, episode_length_buf, extras",
+          "对外提供标准 Gym 接口：reset() 和 step(action)"
+        ],
+        snippet: `# 在任何自定义观测/奖励/事件函数里，你都靠 env 访问全世界：
+robot = env.scene["robot"]                 # 取机器人 Entity
+sensor = env.scene["feet_ground_contact"]  # 取传感器 Sensor
+cmd = env.command_manager.get_command("twist")  # 取当前指令
+last_act = env.action_manager.action       # 取上一步动作
+dt = env.step_dt                           # 取策略步长 (timestep * decimation)`
+      },
+      scene: {
+        badge: "物理舞台 · Scene",
+        name: "Scene (← SceneCfg)",
+        file: "src/mjlab/scene/scene.py:52",
+        what: "Scene 是物理场景的“大管家”：启动时先加载一张空场景模板 `scene.xml` 生成 `MjSpec`，再把 Terrain、所有 Entity、所有 Sensor 依次挂到这张 Spec 上。运行时，它负责把所有实体的控制目标刷进 MuJoCo（`write_data_to_sim`），并按名字提供快捷访问！",
+        relations: [
+          "被 ManagerBasedRlEnv 拥有（env.scene）",
+          "拥有 _spec (MjSpec)、_terrain (TerrainEntity)、_entities (dict[str, Entity])、_sensors (dict[str, Sensor])",
+          "提供 env_origins [N, 3]：告诉每个并行环境该出生在世界坐标的哪一块地上",
+          "实现了 __getitem__：env.scene['robot'] 查实体，env.scene['terrain_scan'] 查传感器，同一套语法！"
+        ],
+        snippet: `# Scene.__getitem__ 的真实源码（scene.py:152）：
+def __getitem__(self, key: str) -> Any:
+    if key in self._sensors:
+        return self._sensors[key]
+    if key in self._entities:
+        return self._entities[key]
+    raise KeyError(...)
+
+# 调试神器：导出拼装后的完整 XML + Mesh 到文件夹，直接丢进 MuJoCo 查看！
+env.scene.write(Path("/tmp/debug_scene"))`
+      },
+      entity: {
+        badge: "机器人/物体 · Entity",
+        name: "Entity (← EntityCfg)",
+        file: "src/mjlab/entity/entity.py",
+        what: "场景里的每一个独立物理对象（机器人、桌子、方块）都是一个 Entity。它把“模型描述（XML + 执行器配置）”、“全局索引表（EntityIndexing）”、“执行器计算（Actuators）”和“实时状态视图（EntityData）”打包在一起。",
+        relations: [
+          "被 Scene 拥有（env.scene.entities['robot']）",
+          "拥有 self.indexing (EntityIndexing)：记录关节/刚体/geom 在全局大数组中的索引和 qpos/qvel 偏移地址",
+          "拥有 self.data (EntityData)：运行时高频读写接口",
+          "提供写入封装：write_root_state_to_sim() / write_joint_state_to_sim() / set_joint_position_target()"
+        ],
+        snippet: `# 你最常用的 Entity 方法：
+robot = env.scene["robot"]
+ids, names = robot.find_joints(".*_knee_.*")  # 启动时用正则查关节 ID
+robot.set_joint_position_target(target, joint_ids=ids)  # 写目标缓存
+robot.write_joint_state_to_sim(pos, vel, env_ids=env_ids)  # 直接写进 qpos/qvel`
+      },
+      entitydata: {
+        badge: "数据门面 · 最常用!",
+        name: "EntityData",
+        file: "src/mjlab/entity/data.py:35",
+        what: "你写强化学习代码时打交道最多的类！它自己**不复制物理状态**，而是握着 `sim.data` 的零拷贝引用和 `indexing` 索引表，把全局大数组切片包装成人能看懂的语义属性。",
+        relations: [
+          "被 Entity 拥有（robot.data）",
+          "直接引用 sim.data 和 sim.model（通过 TorchArray 零拷贝读写 GPU 显存）",
+          "自有缓存张量：default_root_state, default_joint_pos, soft_joint_pos_limits, encoder_bias, joint_pos_target",
+          "只读衍生属性：projected_gravity_b, root_link_pose_w, root_link_lin_vel_b, joint_pos, joint_pos_biased"
+        ],
+        snippet: `# 写奖励/观测时最常见的 5 个只读属性：
+robot.data.joint_pos             # [N, J] 真实关节角
+robot.data.joint_pos_biased      # [N, J] 真实关节角 + encoder_bias（喂给 Actor！）
+robot.data.joint_vel             # [N, J] 关节速度
+robot.data.projected_gravity_b   # [N, 3] 机身系单位重力向量（IMU姿态）
+robot.data.root_link_lin_vel_b   # [N, 3] 机身系线速度`
+      },
+      sensor: {
+        badge: "感知组件 · Sensor",
+        name: "Sensor (Builtin / Contact / RayCast / Camera)",
+        file: "src/mjlab/sensor/",
+        what: "挂载在 `SceneCfg.sensors` 元组里的传感器对象。分两类：读取 MuJoCo 原生 sensordata 的 `BuiltinSensor`（如 IMU），以及 mjlab 扩展的高级 GPU 传感器（接触力 `ContactSensor`、射线地形高度图 `RayCastSensor`、RGB-D 相机 `CameraSensor`）。",
+        relations: [
+          "被 Scene 拥有（env.scene['feet_ground_contact']）",
+          "传感器读取的数据挂在 sensor.data 上（如 sensor.data.found / force / current_air_time / force_history）",
+          "在 decimation 子步的 scene.update(physics_dt) 和 step 尾部的 sim.sense() 中刷新"
+        ],
+        snippet: `# 读足端接触传感器的真实写法：
+contact_sensor = env.scene["feet_ground_contact"]
+in_contact = contact_sensor.data.found > 0         # [N, 4] 哪几只脚着地
+air_time = contact_sensor.data.current_air_time    # [N, 4] 腾空了多少秒
+# 自碰撞检测（带子步历史防漏检！）：
+force_hist = env.scene["self_collision"].data.force_history  # [N, slots, H, 3]`
+      },
+      sim: {
+        badge: "GPU 物理本体 · Simulation",
+        name: "Simulation (mjwarp.Model & Data + TorchArray)",
+        file: "src/mjlab/sim/sim.py  |  src/mjlab/sim/sim_data.py",
+        what: "把 Scene 编译好的 CPU `MjModel` 上传到 GPU，用 MuJoCo Warp 分配 N 个平行宇宙的显存，并录制 4 张 CUDA Graph（`step` / `forward` / `sense` / `reset`）。",
+        relations: [
+          "被 ManagerBasedRlEnv 拥有（env.sim）",
+          "提供 expand_model_fields(fields)：在启动时把 DR 用到的 sim.model 字段从 [1,...] 扩成 [N,...] 并重录 CUDA Graph",
+          "sim.data 与 sim.model 的所有数组均通过 TorchArray 零拷贝暴露给 PyTorch"
+        ],
+        snippet: `# Simulation 的 4 个核心 GPU 动作（全部走 CUDA Graph 回放）：
+env.sim.step()          # 推进 1 个物理步 (physics_dt)
+env.sim.forward()       # 从当前 qpos/qvel 重算所有衍生运动学 (xpos/xquat/cvel)
+env.sim.sense()         # 刷新所有 MuJoCo 原生传感器 (sensordata)
+env.sim.reset(env_ids)  # 清理指定环境的底层物理临时缓冲`
+      },
+      managers: {
+        badge: "MDP 核心抽象 · ManagerBase",
+        name: "ManagerBase & ManagerTermBase (8 大管家基类)",
+        file: "src/mjlab/managers/manager_base.py",
+        what: "8 个 Manager 全部继承自 `ManagerBase`，构造时接收 `(cfg_dict, env)`，遍历每个 TermCfg：① 自动解析 `params` 里的 `SceneEntityCfg`；② 如果 `func` 是一个类，自动用 `func(cfg=term_cfg, env=env)` 实例化一次！",
+        relations: [
+          "每个 Manager 反向持有 self._env 引用，从而访问 env.scene 和其他 Manager",
+          "加载顺序在 load_managers() 中严格写死：Event → expand_model_fields → Command → Action → Observation → Termination → Reward → Curriculum → Metrics",
+          "内置 _check_term_shape() 自动检查你的自定义函数返回张量形状对不对！"
+        ],
+        snippet: `# ManagerBase 自动区分函数式 vs 类式 Term：
+# 1) 函数式（无状态）：每步直接调 func(env, **params)
+RewardTermCfg(func=mdp.joint_torques_l2, weight=-1e-4)
+
+# 2) 类式（继承 ManagerTermBase，适合缓存索引或记跨步状态）：
+#    启动时调 MyTerm(cfg=term_cfg, env=env)
+#    每步调   term(env, **params)
+#    重置时调 term.reset(env_ids)`
+      },
+      scene_entity_cfg: {
+        badge: "正则点名票 · SceneEntityCfg",
+        name: "SceneEntityCfg",
+        file: "src/mjlab/managers/scene_entity_config.py",
+        what: "配置里最常看到的神秘小类：`SceneEntityCfg('robot', joint_names='.*_knee_.*')`。写配置时你只写实体名和正则表达式；等 Manager 启动构造时，框架自动调 `asset_cfg.resolve(env.scene)`，把正则一次性翻译成整数列表 `asset_cfg.joint_ids`（全选时甚至优化成 `slice(None)` 零开销切片）！",
+        relations: [
+          "放在任何 TermCfg 的 params={'asset_cfg': ...} 中",
+          "支持 11 种组件名解析：joint / body / geom / site / actuator / tendon / camera / light / material / texture / pair",
+          "让你写出的 Reward/Obs/Event 函数完全与具体机器人解耦（换机器人只需改配置里的正则！）"
+        ],
+        snippet: `# 写配置时用正则点名：
+RewardTermCfg(
+    func=my_knee_penalty,
+    weight=-0.1,
+    params={"asset_cfg": SceneEntityCfg("robot", joint_names=".*_knee_.*")},
+)
+
+# 写函数时直接拿已经解析好的 joint_ids（0 次正则开销！）：
+def my_knee_penalty(env, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    robot = env.scene[asset_cfg.name]
+    return torch.sum(robot.data.joint_vel[:, asset_cfg.joint_ids] ** 2, dim=-1)`
+      },
+      wrapper: {
+        badge: "RL 转接头 · VecEnv",
+        name: "RslRlVecEnvWrapper",
+        file: "src/mjlab/rl/vecenv_wrapper.py:9",
+        what: "把 mjlab 的 5 元组 Gym 接口 `(obs_dict, rew, terminated, truncated, extras)` 转成 RSL-RL 期待的 4 元组 `(TensorDict, rew, dones, extras)`。",
+        relations: [
+          "包裹 ManagerBasedRlEnv（可通过 wrapper.unwrapped 随时剥开拿到原始 env）",
+          "构造时自动调一次 self.env.reset()（因为 rsl_rl 启动不会自己调 reset）",
+          "当 is_finite_horizon=False 时，把 truncated 塞进 extras['time_outs'] 交给 PPO 做 Value Bootstrapping！"
+        ],
+        snippet: `# vecenv_wrapper.py:72 核心逻辑一目了然：
+obs_dict, rew, terminated, truncated, extras = self.env.step(actions)
+dones = (terminated | truncated).to(dtype=torch.long)
+if not self.cfg.is_finite_horizon:
+    extras["time_outs"] = truncated
+return TensorDict(obs_dict, batch_size=[self.num_envs]), rew, dones, extras`
+      },
+      runner: {
+        badge: "训练循环 · PPO Runner",
+        name: "MjlabOnPolicyRunner (RSL-RL)",
+        file: "src/mjlab/rl/runner.py",
+        what: "继承自 RSL-RL 的 `OnPolicyRunner`，负责搭建 Actor/Critic 神经网络、管理 GPU 上的 `RolloutStorage`、记录 WandB/TensorBoard 指标（自动读取 `extras['log']`）、保存 checkpoint 以及导出 ONNX 供真机部署。",
+        relations: [
+          "接收 RslRlVecEnvWrapper 和 RslRlOnPolicyRunnerCfg",
+          "每轮迭代：跑 num_steps_per_env 步采样 → 算 GAE 优势 → 多 epoch mini-batch 更新 PPO → 写日志"
+        ],
+        snippet: `# 训练与导出部署的常用命令行：
+uv run train Mjlab-Velocity-Rough-Unitree-Go1 --env.scene.num-envs 4096
+uv run play  Mjlab-Velocity-Rough-Unitree-Go1 --checkpoint-file logs/.../model_1000.pt
+uv run list-envs   # 列出所有已注册的 task_id`
+      }
+    };
+
+    // =========================================================================
+    // TAB 2 DATA: 6 HANDS-ON RECIPES + SOURCE DISSECTIONS
+    // =========================================================================
+    const RECIPES = [
+      {
+        id: "r1",
+        pill: "实战 1 · 定义机器人与场景",
+        title: "实战 1：从 XML 到 EntityCfg & SceneCfg（搭好物理舞台）",
+        summary: "怎么加载一个机器人 MJCF、设置初始站姿和电机、挂上传感器并放进 SceneCfg。",
+        notes: [
+          "EntityCfg 的核心是 spec_fn（返回 MjSpec）+ init_state（默认位姿）+ articulation（执行器/关节规则）。",
+          "SceneCfg 的 sensors 是元组 tuple，添加新传感器用 `cfg.scene.sensors + (new_sensor,)`。",
+          "切记：实体 XML 里的 `<option>` 不会被 attach 继承，物理步长/求解器配置必须写在 `SimulationCfg(mujoco=MujocoCfg(...))`！"
+        ],
+        code: `import mujoco
+from mjlab.entity import EntityCfg, EntityArticulationInfoCfg
+from mjlab.actuator import BuiltinPositionActuatorCfg
+from mjlab.scene import SceneCfg
+from mjlab.sensor import ContactMatch, ContactSensorCfg
+from mjlab.terrains import TerrainEntityCfg
+
+# 1. 定义机器人实体配置（通常写在 asset_zoo/robots/my_robot/）
+def get_my_robot_cfg() -> EntityCfg:
+    return EntityCfg(
+        spec_fn=lambda: mujoco.MjSpec.from_file("/path/to/my_robot.xml"),
+        init_state=EntityCfg.InitialStateCfg(
+            pos=(0.0, 0.0, 0.35),               # 初始高度 0.35m
+            joint_pos={".*_thigh_.*": 0.8, ".*_calf_.*": -1.5, ".*_hip_.*": 0.0},
+            joint_vel={".*": 0.0},
+        ),
+        articulation=EntityArticulationInfoCfg(
+            actuators=(
+                BuiltinPositionActuatorCfg(
+                    target_names_expr=(".*_hip_.*", ".*_thigh_.*", ".*_calf_.*"),
+                    stiffness=25.0,             # PD 的 Kp
+                    damping=0.5,                # PD 的 Kd
+                    effort_limit=23.7,          # 电机最大扭矩 (N·m)
+                ),
+            ),
+            soft_joint_pos_limit_factor=0.9,    # 软限位 = 硬限位的 90%
+        ),
+    )
+
+# 2. 组装场景配置（放进 ManagerBasedRlEnvCfg.scene）
+feet_contact = ContactSensorCfg(
+    name="feet_ground_contact",
+    primary=ContactMatch(mode="geom", pattern=(".*_foot_collision",), entity="robot"),
+    secondary=ContactMatch(mode="body", pattern="terrain"),
+    fields=("found", "force"),
+    reduce="netforce",
+    track_air_time=True,                        # 自动跨 decimation 累计腾空时间！
+)
+
+scene_cfg = SceneCfg(
+    num_envs=4096,
+    env_spacing=2.5,
+    terrain=TerrainEntityCfg(terrain_type="plane"),
+    entities={"robot": get_my_robot_cfg()},
+    sensors=(feet_contact,),
+)`
+      },
+      {
+        id: "r2",
+        pill: "实战 2 · 任务工厂 + 机器人补丁",
+        title: "实战 2：官方标准架构——“通用任务工厂 + 具体机器人补丁 + play 模式”",
+        summary: "学习 `velocity_env_cfg.py` + `go1/env_cfgs.py` 的工业级分层写法，不写深层继承也能优雅复用！",
+        notes: [
+          "第一步：写通用任务工厂 `make_my_task_env_cfg()`，把与具体机器人无关的观测、奖励、终止、事件搭好。",
+          "第二步：在具体机器人的 `env_cfgs.py` 里调用工厂，只打差异补丁（换实体、填传感器刚体名、改 action scale、删改特定 event）。",
+          "第三步：用 `play: bool = False` 参数一键切换“演示评估模式”（关闭噪声、关闭外力推搡、拉长回合时间、关掉课程随机摆地形）！"
+        ],
+        code: `from mjlab.envs import ManagerBasedRlEnvCfg
+from mjlab.envs.mdp.actions import JointPositionActionCfg
+from mjlab.managers.event_manager import EventTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
+from mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
+
+def my_robot_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    # 1. 先从通用工厂拿一份完整的“基础蓝图”
+    cfg = make_velocity_env_cfg()
+
+    # 2. 贴入你的机器人实体 & 覆盖动作缩放
+    cfg.scene.entities = {"robot": get_my_robot_cfg()}
+    action_cfg = cfg.actions["joint_pos"]
+    assert isinstance(action_cfg, JointPositionActionCfg)
+    action_cfg.scale = 0.25
+
+    # 3. 精准增删/替换事件字典里的某一项（不要整锅覆盖 cfg.events！）
+    del cfg.events["foot_friction"]
+    cfg.events["my_foot_friction"] = EventTermCfg(
+        mode="startup",
+        func=...,
+        params={"asset_cfg": SceneEntityCfg("robot", geom_names=(".*_foot.*",))},
+    )
+
+    # 4. play=True 时切换为干净的评估/演示模式！
+    if play:
+        cfg.episode_length_s = int(1e9)                 # 永不超时
+        cfg.observations["actor"].enable_corruption = False  # 关掉噪声
+        cfg.events.pop("push_robot", None)              # 关掉随机推搡
+        cfg.curriculum = {}                             # 关掉课程升级
+        cfg.scene.num_envs = 16                         # 少开几个方便肉眼观察
+
+    return cfg`
+      },
+      {
+        id: "r3",
+        pill: "实战 3 · 手写自定义 Term 全模板",
+        title: "实战 3：5 大自定义 Term 模板（Obs / Reward 类 / Termination / Event / Command）",
+        summary: "直接照抄就能跑的 5 种标准签名模板，彻底分清它们的参数、返回值形状和类式写法。",
+        notes: [
+          "Observation 返回 `[N, D]` 浮点；Reward 返回 `[N]` 浮点；Termination 返回 `[N]` 布尔；Event 接收 `(env, env_ids)` 原地改状态返回 `None`。",
+          "需要缓存耗时查询或维护跨步状态时，写成类并继承 `ManagerTermBase`（自动调用 `__init__(cfg, env)` 和 `reset(env_ids)`）。",
+          "自定义 Command 必须成对写 `CommandTerm` + `CommandTermCfg`（含 `build(env)`），且 `_update_command(env_ids)` 里推进状态必须按 `env_ids` 切片！"
+        ],
+        code: `import torch
+from mjlab.envs import ManagerBasedRlEnv
+from mjlab.managers.manager_base import ManagerTermBase
+from mjlab.managers.reward_manager import RewardTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
+
+# ① 自定义 Observation（函数式 → 必须返回 [N, D]）
+def obs_feet_height(env: ManagerBasedRlEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    robot = env.scene[asset_cfg.name]
+    return robot.data.body_link_pos_w[:, asset_cfg.body_ids, 2]  # [N, num_feet]
+
+# ② 自定义 Reward（类式 → 缓存参数/状态，必须返回 [N]）
+class SmoothTorsoHeightReward(ManagerTermBase):
+    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
+        super().__init__(env)
+        self._robot = env.scene[cfg.params["asset_cfg"].name]
+        self._target_h = float(cfg.params["target_height"])
+        self._std = float(cfg.params.get("std", 0.1))
+        self._prev_h = torch.zeros(self.num_envs, device=self.device)
+
+    def reset(self, env_ids: torch.Tensor | slice | None = None) -> None:
+        if env_ids is not None:
+            self._prev_h[env_ids] = self._target_h
+
+    def __call__(self, env: ManagerBasedRlEnv, **kwargs) -> torch.Tensor:
+        h = self._robot.data.root_link_pos_w[:, 2]
+        self._prev_h[:] = h
+        err = (h - self._target_h) ** 2
+        return torch.exp(-err / (self._std ** 2))  # 有界指数核 (0, 1]，形状 [N]
+
+# ③ 自定义 Termination（函数式 → 必须返回 [N] bool）
+def term_out_of_bounds(env: ManagerBasedRlEnv, max_dist: float = 10.0) -> torch.Tensor:
+    robot = env.scene["robot"]
+    xy_dist = torch.norm(robot.data.root_link_pos_w[:, :2] - env.scene.env_origins[:, :2], dim=-1)
+    return xy_dist > max_dist
+
+# ④ 自定义 Event（接收 env, env_ids → 原地修改，无返回值！）
+def event_lift_robot(env: ManagerBasedRlEnv, env_ids: torch.Tensor, dz: float = 0.1) -> None:
+    robot = env.scene["robot"]
+    pose = robot.data.default_root_state[env_ids, :7].clone()
+    pose[:, :3] += env.scene.env_origins[env_ids]
+    pose[:, 2] += dz
+    robot.write_root_pose_to_sim(pose, env_ids=env_ids)  # 注意：改完后别在同一函数读衍生量！`
+      },
+      {
+        id: "r4",
+        pill: "实战 4 · 源码剖析：Manager 加载顺序",
+        title: "源码深度剖析 1：为什么 load_managers() 的加载顺序一步都不能乱？",
+        summary: "精读 `manager_based_rl_env.py:301-357`，看清初始化阶段背后环环相扣的数据依赖。",
+        notes: [
+          "1. EventManager 必须排第 1：因为它要在一切开始前扫描出所有 DR 字段，调用 `sim.expand_model_fields()` 把共享 `[1,...]` 显存展开成 `[N,...]` 并重建 CUDA Graph！",
+          "2. CommandManager 必须在 ObservationManager 之前：因为观测里的 `generated_commands` 初始化时要查对应 command 的维度！",
+          "3. `mode='startup'` 事件放在所有 Manager 都加载完的最后才触发，确保所有索引和显存布局都已就绪。"
+        ],
+        code: `# src/mjlab/envs/manager_based_rl_env.py:301 (核心逻辑精简)
+def load_managers(self) -> None:
+    # Step 1: 先加载 EventManager，收集需要域随机化的模型字段
+    self.event_manager = EventManager(self.cfg.events, self)
+    # Step 2: 关键！把 DR 字段从 [1, ...] 展开为 [num_envs, ...] 并重录 CUDA Graph
+    self.sim.expand_model_fields(self.event_manager.domain_randomization_fields)
+
+    # Step 3: Command 必须在 Observation 之前（观测依赖指令维度）
+    self.command_manager = CommandManager(self.cfg.commands, self)
+
+    # Step 4: Action 必须在 Observation 之前（last_action 依赖总动作维度）
+    self.action_manager = ActionManager(self.cfg.actions, self)
+    self.observation_manager = ObservationManager(self.cfg.observations, self)
+
+    # Step 5: 加载其余 RL 管家（Termination / Reward / Curriculum / Metrics）
+    self.termination_manager = TerminationManager(self.cfg.terminations, self)
+    self.reward_manager = RewardManager(self.cfg.rewards, self, scale_by_dt=self.cfg.scale_rewards_by_dt)
+    ...
+    # Step 6: 全部就绪后，触发一次 startup 事件（如随机化质量/摩擦）
+    if "startup" in self.event_manager.available_modes:
+        self.event_manager.apply(mode="startup")`
+      },
+      {
+        id: "r5",
+        pill: "实战 5 · 源码剖析：双张量切片与外积",
+        title: "源码深度剖析 2：PyTorch 最隐蔽的索引坑 `_outer_index`（entity.py:71）",
+        summary: "写自定义 Event/DR 修改“部分环境的某些关节”时，为什么 `qpos[env_ids, joint_ids]` 是致命 Bug？",
+        notes: [
+          "在 PyTorch 里，如果 `env_ids` 是 1D Tensor（如 `[0, 3, 5]`），`joint_ids` 也是 1D Tensor（如 `[2, 4, 6]`），直接写 `A[env_ids, joint_ids]` 不会选出 3×3=9 个元素，而是只选出对角线上的 3 个元素 `(0,2), (3,4), (5,6)`！",
+          "如果两个 Tensor 长度刚好相等，PyTorch 甚至不会报错，而是静默把数据写歪！",
+          "正确做法：永远给第一个索引加一维变成列向量 `A[env_ids[:, None], joint_ids]`，形成 3×3 广播外积！"
+        ],
+        code: `# src/mjlab/entity/entity.py:71 的真实防御函数：
+def _outer_index(
+    env_ids: torch.Tensor | slice,
+    ids: torch.Tensor | slice,
+) -> tuple[torch.Tensor | slice, torch.Tensor | slice]:
+    """当两个下标都是 Tensor 时，转成外积索引 [env_ids[:, None], ids]！"""
+    if isinstance(env_ids, torch.Tensor) and isinstance(ids, torch.Tensor):
+        return env_ids[:, None], ids
+    return env_ids, ids
+
+# ❌ 错误示范（当 len(env_ids)==3 且 len(joint_ids)==3 时静默只改了 3 个对角线元素！）
+# robot.data.encoder_bias[env_ids, joint_ids] = samples
+
+# ✅ 正确示范（精确选中 [len(env_ids), len(joint_ids)] 的完整子矩阵）：
+robot.data.encoder_bias[env_ids[:, None], joint_ids] = samples`
+      },
+      {
+        id: "r6",
+        pill: "实战 6 · 调试命令三板斧",
+        title: "实战 6：独立开发与调试的标准命令行工作流（在当前仓库直接可用）",
+        summary: "写完新任务后，怎么按标准流程验模型、验物理、抓 NaN、跑训练、看效果？",
+        notes: [
+          "仓库规定所有命令一律用 `uv run`，不要直接裸跑 `python`。",
+          "新写任务先别急着开 4096 环境训 1 小时——先用 `export-scene` 看 XML，再用 `play`（加 `--agent zero` 或 `--agent random`）肉眼看机器人站姿和碰撞对不对！"
+        ],
+        code: `# 1. 列出所有已注册的任务 ID，确认你的新任务注册成功
+uv run list-envs
+
+# 2. 导出拼装后的完整 scene.xml + 网格文件，直接丢进 MuJoCo 肉眼检查碰撞体/关节/传感器！
+uv run export-scene Mjlab-Velocity-Rough-Unitree-Go1 --output-dir /tmp/go1_scene
+
+# 3. 零动作 / 随机动作试跑（验证默认站姿、重力方向、碰撞体有没有炸飞）
+uv run play Mjlab-Velocity-Rough-Unitree-Go1 --agent zero
+uv run play Mjlab-Velocity-Rough-Unitree-Go1 --agent random
+
+# 4. 正式启动 GPU 并行训练（可通过 CLI 覆盖任何 dataclass 字段！）
+uv run train Mjlab-Velocity-Rough-Unitree-Go1 --env.scene.num-envs 4096
+
+# 5. 如果训练崩出 NaN，用内置的 nan-viz 回放崩溃前几帧的物理现场！
+uv run nan-viz <nan_dump.npz>
+
+# 6. 改完代码提交前，跑仓库标准静态检查与单测
+make check
+uv run pytest tests/test_reward_manager.py`
+      }
+    ];
+
+    // =========================================================================
+    // TAB 3 DATA: 8 ENGINEERING BEST PRACTICES
+    // =========================================================================
+    const PRACTICES = [
+      {
+        num: "01",
+        title: "工厂函数 + 局部打补丁，同时必留 play=True 开关",
+        tag: "架构设计",
+        why: "避免深层类继承的覆盖迷宫；且训练配置与评估配置同源，永远不会出现“改了训练配置忘了同步评估配置”的脱节。",
+        how: "像 `go1/env_cfgs.py` 一样：`cfg = make_velocity_env_cfg()` 后按需打补丁；在 `if play:` 分支里统一关闭噪声、推搡、课程并拉长 `episode_length_s`。"
+      },
+      {
+        num: "02",
+        title: "每步热循环里 0 正则、0 字符串匹配、0 CPU 同步",
+        tag: "极致性能",
+        why: "GPU 4096 环境一步只要几百微秒。你在 Reward 里哪怕写一句 `.item()` 或 `for i in range(num_envs):`，就会强迫 GPU 停下来等 CPU，速度直接掉 10 倍！",
+        how: "正则全部交由 `SceneEntityCfg` 或类式 Term 的 `__init__` 一次性解析成索引；运算全部用纯 PyTorch 向量化张量操作（`torch.where`, `torch.sum`, `torch.clamp`）。"
+      },
+      {
+        num: "03",
+        title: "主目标用有界指数核，正则项用 L2，默认开 scale_rewards_by_dt",
+        tag: "奖励工程",
+        why: "主任务（如速度跟踪）用 `exp(-err² / std²)` 把得分稳锁在 `(0, 1]`，早期误差巨大时梯度不会炸飞；能耗/平滑项用 L2 负权重；乘 `dt` 后改控制频率不用重新调权重。",
+        how: "调参看日志时盯紧 `Episode_Reward/<term>`（它已除以 `max_episode_length_s`，代表每秒得分率），确保正主奖励与负惩罚在合理比例，不会出现“为了不扣力矩分直接原地摆烂躺平”。"
+      },
+      {
+        num: "04",
+        title: "非对称 Actor-Critic：优雅复用 + 覆写特权项",
+        tag: "Sim2Real",
+        why: "既不想维护两套几乎一样的观测字典，又想让 Critic 看到干净无偏的真值和上帝视角传感器。",
+        how: "直接学 `velocity_env_cfg.py:113`：`critic_terms = {**actor_terms, 'joint_pos': ObservationTermCfg(func=mdp.joint_pos_rel), 'foot_contact': ...}`，并设 `enable_corruption=False` 一键关掉全部噪声！"
+      },
+      {
+        num: "05",
+        title: "改 `events` 时用增删键，千万别整体覆写字典",
+        tag: "防低级坑",
+        why: "`ManagerBasedRlEnvCfg.events` 默认自带了 `reset_scene_to_default`，整字典替换会不小心把它删掉。",
+        how: "修改现有任务配置时用 `cfg.events['my_evt'] = ...` 或 `del cfg.events['old_evt']`；从零写全新 `events` 时记得显式放上 `reset_scene_to_default` 或 `reset_root_state_uniform`。"
+      },
+      {
+        num: "06",
+        title: "非足端碰撞传感器，永远配 `history_length = decimation`",
+        tag: "物理准确",
+        why: "自碰撞或大腿磕地可能只在第 2 个物理子步一闪而过，第 4 个子步弹开后 `found` 变回 0，奖励和终止就完全漏检！",
+        how: "像 Go1 配置那样给 `self_collision` / `thigh_ground_touch` 设 `history_length=4`（等于 decimation），函数里检查 `force_history` 任意一帧超阈值即触发。（注：`track_air_time=True` 的足端传感器内部已跨子步累计，无需再设。）"
+      },
+      {
+        num: "07",
+        title: "所有仿真引擎选项统一写在 `MujocoCfg`，不要改实体 XML",
+        tag: "物理配置",
+        why: "`MjSpec.attach()` 合并多个模型时不会传播子 XML 的 `<option>`，写在实体 XML 里会被静默忽略！",
+        how: "将 `timestep`、`iterations`、`cone`、`impratio`、`disableflags` 全部集中在 `SimulationCfg(mujoco=MujocoCfg(...))` 里声明，一眼可查且绝对生效。"
+      },
+      {
+        num: "08",
+        title: "开发新任务坚持“三步验收法”再大规模开训",
+        tag: "调试习惯",
+        why: "90% 训不出来的 RL 问题根本不是 PPO 参数不对，而是碰撞体穿模、关节正方向反了、或者出生就摔死！",
+        how: "① `uv run export-scene` 在 MuJoCo Viewer 看外形与碰撞组 → ② `uv run play --agent zero` 验证默认站姿能不能稳稳站住 → ③ 再开 4096 环境跑 `uv run train` 看 `Episode_Reward/*` 曲线。"
+      }
+    ];
+
+    // =========================================================================
+    // TAB 4 DATA: 10 REAL PITFALLS & DIAGNOSTICS
+    // =========================================================================
+    const PITFALLS = [
+      {
+        id: 1,
+        symptom: "训练时机器人每局 reset 后根本不回初始位置，一直在摔倒的地方打滚！",
+        cause: "你在配置里写了 `events={'push': ...}` 把 `ManagerBasedRlEnvCfg` 默认自带的 `reset_scene_to_default` 整锅覆盖删掉了！",
+        bad: `cfg = ManagerBasedRlEnvCfg(\n    events={"push": EventTermCfg(func=mdp.push_by_setting_velocity, mode="interval", ...)}\n)  # 默认的 reset_scene_to_default 被删掉了！`,
+        good: `cfg.events["push"] = EventTermCfg(...)  # 在默认字典上追加\n# 或者显式把 reset 事件写全：\nevents = {"reset_scene": EventTermCfg(func=mdp.reset_scene_to_default, mode="reset"), "push": ...}`
+      },
+      {
+        id: 2,
+        symptom: "我在机器人 XML 里改了 `<option timestep='0.01'/>` 或 `<flag contact='disable'/>`，结果完全没生效！",
+        cause: "`Scene` 用 `MjSpec.attach()` 把实体拼进主场景，`attach()` 刻意不向上继承子 XML 的 `<option>` 设置（官方 FAQ 明确说明）。",
+        bad: `<!-- robot.xml 里写的 option 会被静默忽略！ -->\n<option timestep="0.01"><flag contact="disable"/></option>`,
+        good: `sim=SimulationCfg(\n    mujoco=MujocoCfg(timestep=0.01, disableflags=("contact",)),\n)`
+      },
+      {
+        id: 3,
+        symptom: "自定义 Event 里我先把机器人瞬移到新位置，紧接着读 `root_link_pose_w` / `projected_gravity_b`，读出来的全是旧值！",
+        cause: "`write_root_state_to_sim()` 只改底层 `qpos/qvel`，而衍生运动学属性（`xpos/xquat/cvel`）要等 `sim.forward()` 跑完才会刷新！",
+        bad: `robot.write_root_velocity_to_sim(new_vel, env_ids)\nvel = robot.data.root_link_vel_w[env_ids]  # ❌ 读到的是写之前的旧 cvel！`,
+        good: `robot.write_root_velocity_to_sim(new_vel, env_ids)\nenv.sim.forward()  # 仅当同一函数内必须“写后即读”时手动刷新一次\nvel = robot.data.root_link_vel_w[env_ids]  # ✅ 最新值`
+      },
+      {
+        id: 4,
+        symptom: "机器人大腿明明撞到地了 / 左右腿打架了，但碰撞惩罚和终止却经常检测不到！",
+        cause: "`decimation=4` 时，短暂碰撞可能在物理第 1~2 子步发生、第 4 子步弹开，等到策略步结束再读 `sensor.data.found` 已经归零！",
+        bad: `ContactSensorCfg(name="self_collision", ..., fields=("found", "force"))  # 默认只看最后一个子步！`,
+        good: `ContactSensorCfg(name="self_collision", ..., fields=("found", "force"), history_length=4)\n# 判定时检查历史所有子步：\nhad_hit = (torch.norm(sensor.data.force_history, dim=-1) > 10.0).any(dim=1).any(dim=-1)`
+      },
+      {
+        id: 5,
+        symptom: "机器人走满 20 秒表现完美，结果日志里莫名其妙吃了一大笔摔倒扣分，且训练后期策略在时间快到时行为怪异！",
+        cause: "注册 `time_out` 时漏写了 `time_out=True`！导致正常超时走进了 `terminated`（失败）通道，不仅触发 `rewards.is_terminated`，还阻断了 PPO 的 Value Bootstrapping。",
+        bad: `"time_out": TerminationTermCfg(func=mdp.time_out)  # 默认 time_out=False，当成摔死！`,
+        good: `"time_out": TerminationTermCfg(func=mdp.time_out, time_out=True)  # 正确走 truncated 通道！`
+      },
+      {
+        id: 6,
+        symptom: "自定义了一个轨迹播放 Command，开 4096 环境训练时，参考动作播放速度越跑越快、像开了 100 倍速！",
+        cause: "`CommandTerm._update_command(env_ids)` 在“每步推进 (`env_ids=None`)”和“部分环境重置后 (`env_ids=reset_ids`)”都会被调用！你没按 `env_ids` 过滤，导致只要有 1 个环境摔倒，全场 4096 个环境的帧号都被加 1！",
+        bad: `def _update_command(self, env_ids):\n    self.frame_idx += 1  # ❌ 任意环境 reset 都会连累全场加 1！`,
+        good: `def _update_command(self, env_ids):\n    ids = slice(None) if env_ids is None else env_ids\n    self.frame_idx[ids] += 1  # ✅ 精准只推进对应环境！`
+      },
+      {
+        id: 7,
+        symptom: "用 `env_ids` 和 `joint_ids` 给部分环境的某些关节赋值，要么报 shape mismatch，要么数值悄无声息只改了一小部分！",
+        cause: "PyTorch 里 `tensor[tensor_a, tensor_b]` 是按元素配对取对角线，不是笛卡尔积子矩阵！",
+        bad: `robot.data.encoder_bias[env_ids, joint_ids] = samples  # ❌ 对角线配对陷阱！`,
+        good: `robot.data.encoder_bias[env_ids[:, None], joint_ids] = samples  # ✅ 广播外积选中完整子矩阵！`
+      },
+      {
+        id: 8,
+        symptom: "自定义 Reward 或 Observation 一启动就报 `ValueError: expected (4096,)` 或拼接维度报错！",
+        cause: "混淆了几个 Manager 的严格返回维度：Observation 必须是 2D `[N, D]`（哪怕标量也要 `unsqueeze(-1)` 成 `[N, 1]`），Reward 和 Termination 必须是 1D `[N]`（不能带尾巴 `[N, 1]`）。",
+        bad: `def my_obs(env): return robot.data.root_link_pos_w[:, 2]         # ❌ 少了第2维 [N]\ndef my_rew(env): return robot.data.root_link_pos_w[:, 2:3]       # ❌ 多了第2维 [N, 1]`,
+        good: `def my_obs(env): return robot.data.root_link_pos_w[:, 2:3]       # ✅ 2D [N, 1]\ndef my_rew(env): return robot.data.root_link_pos_w[:, 2]         # ✅ 1D [N]`
+      },
+      {
+        id: 9,
+        symptom: "训练跑着跑着突然全屏出现 NaN 崩溃，或者物理模型飞出宇宙！",
+        cause: "常见三大元凶：① `sim.mujoco.timestep` 太大或执行器 Kp 太硬导致积分发散；② `nconmax` / `njmax` 接触/约束槽位不够爆表；③ 自己写 `torch.acos(x)` 忘了先 `clamp(-1, 1)`。",
+        bad: `angle = torch.acos(-g[:, 2])  # 浮点误差算出 1.0000001 直接变 NaN！\n# 且没在 terminations 里配 nan_detection`,
+        good: `angle = torch.acos(torch.clamp(-g[:, 2], -1.0, 1.0))\n# 并在 terminations 里加熔断网：\n"nan": TerminationTermCfg(func=mdp.nan_detection)`
+      },
+      {
+        id: 10,
+        symptom: "仿真里走得像世界冠军，导出 ONNX 部署到真机（带历史观测）一上电就剧烈抽风！",
+        cause: "历史观测的展平顺序搞反了！`mjlab` 使用 **term-major**（`[A_t0, A_t1, A_t2, B_t0, B_t1, B_t2]`），而很多手写 C++/Python 部署代码默认按 **time-major**（`[A_t0, B_t0, A_t1, B_t1, ...]`）拼输入向量。",
+        bad: `# 真机部署把整帧 obs 塞进 deque 后直接 np.concatenate(deque) → time-major ❌`,
+        good: `# 真机部署为每个观测项各自维护长度为 H 的历史队列，再按注册顺序拼接 → term-major ✅\nobs_vec = np.concatenate([hist_ang_vel, hist_grav, hist_jpos, hist_jvel, hist_act])`
+      }
+    ];
+
+    // =========================================================================
+    // STATE & RENDER LOGIC
+    // =========================================================================
+    let selectedClassKey = "train_registry";
+    let selectedRecipeId = "r1";
+
+    function switchTab(tab) {
+      ["classes", "cookbook", "practices", "pitfalls"].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+          btn.classList.add("tab-active");
+          btn.classList.remove("bg-[var(--content)]", "text-[var(--foreground)]");
+        } else {
+          btn.classList.remove("tab-active");
+          btn.classList.add("bg-[var(--content)]", "text-[var(--foreground)]");
+        }
+      });
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function selectClass(key) {
+      selectedClassKey = key;
+      Object.keys(CLASS_DETAILS).forEach(k => {
+        const el = document.getElementById(`cnode-${k}`);
+        if (el) el.classList.toggle("cls-selected", k === key);
+      });
+      renderClassInspector();
+    }
+
+    function renderClassInspector() {
+      const d = CLASS_DETAILS[selectedClassKey];
+      const box = document.getElementById("class-inspector");
+      box.innerHTML = `
+        <div class="pb-3 border-b border-[var(--card-border)] space-y-1">
+          <span class="px-2 py-0.5 rounded text-xs font-mono tag-run">${escapeHtml(d.badge)}</span>
+          <h2 class="text-base font-bold font-mono text-[var(--foreground)] pt-1">${escapeHtml(d.name)}</h2>
+          <p class="text-xs font-mono text-[var(--muted-foreground)]">${escapeHtml(d.file)}</p>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div class="space-y-1">
+            <div class="font-bold text-[var(--foreground)]">它到底是谁？</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">${d.what.replace(/`([^`]+)`/g, '<code class="font-mono text-[var(--code-foreground)]">$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong class="text-[var(--foreground)]">$1</strong>')}</p>
+          </div>
+
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+            <div class="font-bold text-[var(--foreground)]">与周围类的关系（拥有 / 引用 / 协作）</div>
+            <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+              ${d.relations.map(r => `<li>${escapeHtml(r)}</li>`).join("")}
+            </ul>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-[var(--foreground)]">真实源码 / 常用调用方式</span>
+              <button onclick="copyClassSnippet(this)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)] text-xs cursor-pointer">复制</button>
+            </div>
+            <pre class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs whitespace-pre-wrap break-words text-[var(--code-foreground)] leading-relaxed"><code>${escapeHtml(d.snippet)}</code></pre>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCookbook() {
+      const pills = document.getElementById("recipe-pills");
+      pills.innerHTML = RECIPES.map(r => {
+        const active = r.id === selectedRecipeId;
+        return `<button onclick="selectRecipe('${r.id}')" class="px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+          active ? "tab-active" : "border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)]"
+        }">${escapeHtml(r.pill)}</button>`;
+      }).join("");
+
+      const r = RECIPES.find(x => x.id === selectedRecipeId);
+      const view = document.getElementById("recipe-view");
+      view.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div class="space-y-1">
+            <h2 class="text-base font-bold text-[var(--foreground)]">${escapeHtml(r.title)}</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(r.summary)}</p>
+          </div>
+          <button onclick="copyRecipeCode(this)" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)] shrink-0 cursor-pointer">复制完整模板</button>
+        </div>
+
+        <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5 text-xs">
+          <div class="font-bold text-[var(--warning)]">动手前必读要点</div>
+          <ul class="list-disc pl-4 space-y-1 text-[var(--foreground)] leading-relaxed">
+            ${r.notes.map(n => `<li>${n.replace(/`([^`]+)`/g, '<code class="font-mono text-[var(--code-foreground)]">$1</code>')}</li>`).join("")}
+          </ul>
+        </div>
+
+        <pre class="p-4 rounded-xl bg-[var(--content)] border border-[var(--border)] text-xs whitespace-pre-wrap break-words text-[var(--code-foreground)] leading-relaxed"><code>${escapeHtml(r.code)}</code></pre>
+      `;
+    }
+
+    function selectRecipe(id) {
+      selectedRecipeId = id;
+      renderCookbook();
+    }
+
+    function renderPractices() {
+      const grid = document.getElementById("practices-grid");
+      grid.innerHTML = PRACTICES.map(p => `
+        <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded font-mono text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">${p.num}</span>
+              <h3 class="text-sm font-bold text-[var(--foreground)]">${escapeHtml(p.title)}</h3>
+            </div>
+            <span class="px-2 py-0.5 rounded text-xs tag-data shrink-0">${escapeHtml(p.tag)}</span>
+          </div>
+          <div class="space-y-1.5 text-xs leading-relaxed">
+            <p class="text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">为什么：</strong>${p.why.replace(/`([^`]+)`/g, '<code class="font-mono text-[var(--code-foreground)]">$1</code>')}</p>
+            <p class="text-[var(--muted-foreground)]"><strong class="text-[var(--success)]">怎么做：</strong>${p.how.replace(/`([^`]+)`/g, '<code class="font-mono text-[var(--code-foreground)]">$1</code>')}</p>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function renderPitfalls() {
+      const q = (document.getElementById("pitfall-search").value || "").trim().toLowerCase();
+      const list = document.getElementById("pitfalls-list");
+      const filtered = PITFALLS.filter(p =>
+        !q ||
+        p.symptom.toLowerCase().includes(q) ||
+        p.cause.toLowerCase().includes(q) ||
+        p.bad.toLowerCase().includes(q) ||
+        p.good.toLowerCase().includes(q)
+      );
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center text-xs text-[var(--muted-foreground)]">未找到匹配 “${escapeHtml(q)}” 的踩坑记录</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(p => `
+        <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-start gap-2.5">
+            <span class="px-2 py-0.5 rounded font-mono text-xs font-bold tag-err shrink-0 mt-0.5">坑 #${p.id}</span>
+            <div class="space-y-1">
+              <h3 class="text-sm font-bold text-[var(--foreground)]">${escapeHtml(p.symptom)}</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed"><strong class="text-[var(--warning)]">源码级根因：</strong>${p.cause.replace(/`([^`]+)`/g, '<code class="font-mono text-[var(--code-foreground)]">$1</code>')}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+            <div class="code-bad rounded-lg p-3 space-y-1">
+              <div class="font-bold text-[var(--error)]">❌ 常见踩坑写法</div>
+              <pre class="whitespace-pre-wrap break-words font-mono text-xs text-[var(--foreground)] leading-relaxed"><code>${escapeHtml(p.bad)}</code></pre>
+            </div>
+            <div class="code-good rounded-lg p-3 space-y-1">
+              <div class="font-bold text-[var(--success)]">✅ 正确修法</div>
+              <pre class="whitespace-pre-wrap break-words font-mono text-xs text-[var(--foreground)] leading-relaxed"><code>${escapeHtml(p.good)}</code></pre>
+            </div>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function copyClassSnippet(btn) {
+      copyText(btn, CLASS_DETAILS[selectedClassKey].snippet);
+    }
+
+    function copyRecipeCode(btn) {
+      const r = RECIPES.find(x => x.id === selectedRecipeId);
+      if (r) copyText(btn, r.code);
+    }
+
+    function copyText(btn, text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          const old = btn.textContent;
+          btn.textContent = "已复制 ✓";
+          setTimeout(() => { btn.textContent = old; }, 1400);
+        });
+      }
+    }
+
+    // Init all tabs
+    renderClassInspector();
+    renderCookbook();
+    renderPractices();
+    renderPitfalls();
+  </script>
+</body>
+</html>

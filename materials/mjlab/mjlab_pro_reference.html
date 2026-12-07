@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mjlab 专业工程师完全参考手册 (v1.6+ · Audited)</title>
+  <script>
+    // Auto-apply dark theme tokens ONLY when opened standalone outside Antigravity
+    // (preserves host-injected theme variables untouched inside Antigravity side pane).
+    (function () {
+      function applyStandaloneTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        if (cs.getPropertyValue("--background").trim()) return;
+        var tokens = {
+          "--background": "#0b0e14",
+          "--card": "#131720",
+          "--content": "#181d28",
+          "--sidebar": "#10141c",
+          "--border": "#263042",
+          "--card-border": "#222b3a",
+          "--foreground": "#e6edf3",
+          "--muted-foreground": "#94a3b8",
+          "--placeholder": "#64748b",
+          "--code-foreground": "#93c5fd",
+          "--primary": "#2563eb",
+          "--primary-foreground": "#ffffff",
+          "--secondary": "#1e293b",
+          "--secondary-foreground": "#e2e8f0",
+          "--accent": "#1e2636",
+          "--link": "#60a5fa",
+          "--success": "#22c55e",
+          "--warning": "#f59e0b",
+          "--error": "#ef4444",
+          "--chart-1": "#3b82f6",
+          "--chart-2": "#10b981",
+          "--chart-3": "#f59e0b",
+          "--chart-4": "#a855f7",
+          "--chart-5": "#ec4899",
+          "--chart-6": "#06b6d4"
+        };
+        var root = document.documentElement.style;
+        for (var k in tokens) root.setProperty(k, tokens[k]);
+        root.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        root.fontSize = "14px";
+        root.colorScheme = "dark";
+      }
+      if (window.parent === window) {
+        applyStandaloneTheme();
+      } else {
+        document.addEventListener("DOMContentLoaded", applyStandaloneTheme);
+      }
+    })();
+  </script>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .nav-active {
+      background-color: color-mix(in srgb, var(--primary) 18%, var(--content));
+      border-color: var(--primary) !important;
+      color: var(--foreground) !important;
+      font-weight: 600;
+    }
+    .subtab-active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .search-hit-active {
+      border-color: var(--primary) !important;
+      background-color: color-mix(in srgb, var(--primary) 12%, var(--content)) !important;
+    }
+    .b-blue { background-color: color-mix(in srgb, var(--chart-1) 16%, transparent); color: var(--chart-1); border: 1px solid color-mix(in srgb, var(--chart-1) 40%, transparent); }
+    .b-green { background-color: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 40%, transparent); }
+    .b-amber { background-color: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent); }
+    .b-red { background-color: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); border: 1px solid color-mix(in srgb, var(--error) 42%, transparent); }
+    .b-purple { background-color: color-mix(in srgb, var(--chart-4) 16%, transparent); color: var(--chart-4); border: 1px solid color-mix(in srgb, var(--chart-4) 42%, transparent); }
+    .callout-info { border-left: 3px solid var(--chart-1); background-color: color-mix(in srgb, var(--chart-1) 6%, var(--content)); }
+    .callout-warn { border-left: 3px solid var(--warning); background-color: color-mix(in srgb, var(--warning) 7%, var(--content)); }
+    .callout-err { border-left: 3px solid var(--error); background-color: color-mix(in srgb, var(--error) 6%, var(--content)); }
+    .callout-ok { border-left: 3px solid var(--success); background-color: color-mix(in srgb, var(--success) 6%, var(--content)); }
+    table.ref-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.ref-table th {
+      text-align: left; padding: 8px 10px;
+      background-color: var(--content); color: var(--muted-foreground);
+      border-bottom: 1px solid var(--border); font-weight: 600;
+    }
+    table.ref-table td {
+      padding: 8px 10px; border-bottom: 1px solid var(--card-border);
+      vertical-align: top; line-height: 1.55;
+    }
+    table.ref-table tr:last-child td { border-bottom: none; }
+    mark.hl {
+      background-color: color-mix(in srgb, var(--warning) 35%, transparent);
+      color: var(--foreground); border-radius: 3px; padding: 0 2px;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-[1440px] mx-auto px-4 py-4">
+
+    <!-- Top Compact Bar -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-4 py-3 mb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">mjlab Pro Reference</span>
+        <h1 class="text-base font-bold tracking-tight">机器人 GPU 强化学习框架 · 专业工程完全参考手册</h1>
+        <span class="px-1.5 py-0.5 rounded text-xs font-mono b-green">源码校对版</span>
+      </div>
+
+      <!-- Global Multi-Word Tokenized Search -->
+      <div class="flex items-center gap-2 w-full md:w-96">
+        <div class="relative flex-1">
+          <input id="global-search" type="text" oninput="onGlobalSearch()"
+            placeholder="多词检索 API / 字段 / 报错，如 contact history (按 / 聚焦)"
+            class="w-full pl-3 pr-14 py-1.5 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+          <button type="button" id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">清除 ✕</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Search Results Panel -->
+    <section id="search-results-panel" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 mb-4 space-y-3">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2 flex-wrap gap-2">
+        <span id="search-summary" class="text-xs font-bold text-[var(--foreground)]"></span>
+        <div class="flex items-center gap-3 text-xs">
+          <span class="text-[var(--muted-foreground)]">↑/↓ 选择 · Enter 跳转 · Esc 退出</span>
+          <button type="button" onclick="clearSearch()" class="text-[var(--link)] cursor-pointer">返回章节视图</button>
+        </div>
+      </div>
+      <div id="search-results-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- Narrow-Viewport Collapsible Chapter Strip (< lg, great for Antigravity side pane) -->
+    <div id="mobile-nav-wrap" class="lg:hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5 mb-3 space-y-2">
+      <button type="button" onclick="toggleMobileNav()" class="w-full flex items-center justify-between text-xs font-semibold px-1 cursor-pointer">
+        <span id="mobile-nav-label">目录</span>
+        <span id="mobile-nav-caret" class="text-[var(--link)]">展开全部 10 章 ▾</span>
+      </button>
+      <div id="mobile-nav-list" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-[var(--card-border)]"></div>
+    </div>
+
+    <!-- Main 2-Column Documentation Shell -->
+    <div id="doc-shell" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left Sticky Navigation Sidebar (Desktop >= lg) -->
+      <aside class="hidden lg:block lg:col-span-3 bg-[var(--sidebar)] border border-[var(--border)] rounded-xl p-3 space-y-1.5 lg:sticky lg:top-4">
+        <div class="px-2 pb-2 border-b border-[var(--card-border)] flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">参考手册目录</span>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">10 大模块</span>
+        </div>
+        <nav id="sidebar-nav" class="space-y-1" aria-label="文档章节导航"></nav>
+
+        <div class="pt-3 mt-2 border-t border-[var(--card-border)] px-2 space-y-1.5 text-xs text-[var(--muted-foreground)]">
+          <div class="font-bold text-[var(--foreground)]">返回张量形状速记</div>
+          <div class="font-mono space-y-0.5 text-xs">
+            <div><span class="text-[var(--chart-1)]">Obs</span> → [N, D] (float)</div>
+            <div><span class="text-[var(--success)]">Rew / Met</span> → [N] (float)</div>
+            <div><span class="text-[var(--error)]">Term</span> → [N] (bool)</div>
+            <div><span class="text-[var(--warning)]">Event</span> → (env, env_ids) → None</div>
+            <div><span class="text-[var(--chart-4)]">Act</span> → [N, A] (float)</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Main Content Area -->
+      <main id="main-content" class="lg:col-span-9 space-y-4"></main>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // SAFE CODE BLOCK STORE + CLIPBOARD WITH FALLBACK
+    // =========================================================================
+    const CODE_STORE = [];
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function codeBlock(code, langLabel = "python") {
+      const id = CODE_STORE.length;
+      CODE_STORE.push(code);
+      return `
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--content)] overflow-hidden">
+          <div class="flex items-center justify-between px-3 py-1.5 border-b border-[var(--card-border)] bg-[var(--card)]">
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">${esc(langLabel)}</span>
+            <button type="button" onclick="copyById(this, ${id})" class="text-xs px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)] cursor-pointer">复制</button>
+          </div>
+          <pre class="p-3 text-xs whitespace-pre-wrap break-words text-[var(--code-foreground)] leading-relaxed m-0"><code>${esc(code)}</code></pre>
+        </div>`;
+    }
+    function fallbackCopy(text) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      } catch (_) {
+        return false;
+      }
+    }
+    function copyById(btn, id) {
+      const text = CODE_STORE[id];
+      if (!text) return;
+      const flash = (msg) => {
+        const old = btn.textContent;
+        btn.textContent = msg;
+        setTimeout(() => { btn.textContent = old; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => flash("已复制 ✓"),
+          () => flash(fallbackCopy(text) ? "已复制 ✓" : "复制受限")
+        );
+      } else {
+        flash(fallbackCopy(text) ? "已复制 ✓" : "复制受限");
+      }
+    }
+
+    // =========================================================================
+    // CHAPTER 06 SUB-TABS (ALL 9 MANAGERS)
+    // =========================================================================
+    let activeMgrSub = "common";
+    const MGR_SUBS = [
+      { k: "common", num: "06·通用", label: "通用机制 (SceneEntityCfg/类式)" },
+      { k: "obs", num: "06·Obs", label: "Observations" },
+      { k: "act", num: "06·Act", label: "Actions" },
+      { k: "rew", num: "06·Rew", label: "Rewards" },
+      { k: "term", num: "06·Term", label: "Terminations" },
+      { k: "cmd", num: "06·Cmd", label: "Commands" },
+      { k: "evt", num: "06·Evt", label: "Events" },
+      { k: "cur_met", num: "06·Cur/Met", label: "Curriculum & Metrics" },
+      { k: "rec", num: "06·Rec", label: "Recorders" }
+    ];
+
+    function renderMgrSubBody(subKey) {
+      if (subKey === "common") {
+        return `
+          <div class="space-y-4 text-xs">
+            <div class="callout-info rounded-lg p-3.5 space-y-1.5">
+              <div class="font-bold text-[var(--chart-1)]">彻底搞懂 <code>SceneEntityCfg</code> 与 <code>asset_cfg</code> 的归属链</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                <strong><code>asset_cfg</code> 不是 <code>env</code> 的成员</strong>，而是你写在 <code>TermCfg.params</code> 字典里的一个 <code>SceneEntityCfg</code> 参数对象：
+              </p>
+              <ol class="list-decimal pl-5 space-y-1 text-[var(--foreground)]">
+                <li><strong>配置期</strong>：你写 <code>params={"asset_cfg": SceneEntityCfg("robot", joint_names=".*_knee_.*")}</code>（此时 <code>joint_ids</code> 默认为 <code>slice(None)</code>）。</li>
+                <li><strong>初始化期</strong>：Manager 构造时扫描 <code>params</code>，自动调用 <code>asset_cfg.resolve(env.scene)</code>，把正则一次性查表填进 <code>asset_cfg.joint_ids</code>（全选时优化为 <code>slice(None)</code> 零开销）。</li>
+                <li><strong>运行期</strong>：每步 Manager 调 <code>func(env, **term_cfg.params)</code>，将已解析好的 <code>asset_cfg</code> 作为关键字参数传入，函数直接用 <code>asset_cfg.joint_ids</code> 切片，零正则开销！</li>
+              </ol>
+            </div>
+
+            <h3 class="text-sm font-bold">函数式 Term vs 类式 Term（<code>ManagerTermBase</code> 继承为可选）</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <div class="font-bold text-[var(--success)]">函数式（无状态纯计算）</div>
+                <p class="text-[var(--muted-foreground)]">只依赖当前帧 <code>env</code> 数据，无跨步记忆，无初始化预计算。</p>
+                ${codeBlock(`def joint_vel_l2(env, asset_cfg=SceneEntityCfg("robot")):
+    robot = env.scene[asset_cfg.name]
+    return torch.sum(robot.data.joint_vel[:, asset_cfg.joint_ids]**2, dim=-1)
+
+RewardTermCfg(func=joint_vel_l2, weight=-1e-3)`)}
+              </div>
+              <div class="space-y-1.5">
+                <div class="font-bold text-[var(--warning)]">类式（缓存重型配置 / 维护跨步状态）</div>
+                <p class="text-[var(--muted-foreground)]">框架检测到 <code>func</code> 是类时自动调 <code>func(cfg=term_cfg, env=env)</code> 实例化（不强制继承 <code>ManagerTermBase</code>，但继承可方便访问 <code>num_envs/device</code>），并在 reset 时自动调用可选的 <code>reset(env_ids)</code>。</p>
+                ${codeBlock(`class PostureReward(ManagerTermBase):
+    def __init__(self, cfg, env):
+        super().__init__(env)
+        self._robot = env.scene[cfg.params["asset_cfg"].name]
+        self._default_pos = self._robot.data.default_joint_pos
+        self._std = float(cfg.params.get("std", 0.5))
+
+    def __call__(self, env, **kwargs) -> torch.Tensor:
+        err = self._robot.data.joint_pos - self._default_pos
+        return torch.exp(-torch.mean((err / self._std) ** 2, dim=-1))
+
+    def reset(self, env_ids): pass`)}
+              </div>
+            </div>
+          </div>`;
+      }
+      if (subKey === "obs") {
+        return `
+          <div class="space-y-4 text-xs">
+            <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-center text-[var(--code-foreground)]">
+              6 步因果流水线： compute [N, D] → noise (受 enable_corruption 门控) → clip → scale → delay (控制步) → history (term-major)
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold">History & Term-major</div>
+                <p class="text-[var(--muted-foreground)]"><code>history_length=N</code>；<code>flatten_history_dim=True</code> → <code>[B, N*D]</code> (MLP) / <code>False</code> → <code>[B, N, D]</code> (RNN)。Reset 用第 0 帧回填全部槽位。拼接为 <strong>term-major</strong>：<code>[A0,A1,A2, B0,B1,B2]</code>。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold">Delay & NoiseCfg 家族</div>
+                <p class="text-[var(--muted-foreground)]">观测延迟单位为<strong>控制步</strong>（<code>lag = latency_s / step_dt</code>），缓冲未满时自动 clamp。噪声支持 <code>ConstantNoiseCfg</code>、<code>UniformNoiseCfg</code>、<code>GaussianNoiseCfg</code> 及有状态 <code>NoiseModelWithAdditiveBiasCfg</code>。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold">NaN 防护策略</div>
+                <p class="text-[var(--muted-foreground)]"><code>ObservationGroupCfg.nan_policy</code> 支持 <code>"disabled" | "warn" | "sanitize" | "error"</code>；配合 <code>nan_check_per_term=True</code> 可精确定位是哪一个观测项吐出了 NaN！</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>内置函数 (<code>mjlab.envs.mdp.observations</code>)</th><th>输出含义与精确参数</th></tr></thead>
+                <tbody>
+                  <tr><td><code>base_lin_vel</code> / <code>base_ang_vel</code></td><td>机身系线速度 / 角速度 <code>[N, 3]</code></td></tr>
+                  <tr><td><code>projected_gravity</code> / <code>projected_gravity_from_sensor</code></td><td>机身系单位重力投影 <code>[N, 3]</code>（后者直接从 IMU 方向传感器读取）</td></tr>
+                  <tr><td><code>joint_pos_rel</code></td><td>相对默认姿态关节角；<strong>仅此函数</strong>支持 <code>params={"biased": True}</code>（Actor 开零偏，Critic 默认 <code>False</code> 看真值！）</td></tr>
+                  <tr><td><code>joint_vel_rel</code></td><td>相对默认关节速度（不接受 <code>biased</code> 参数）</td></tr>
+                  <tr><td><code>last_action</code></td><td>上一步动作（可选 <code>action_name</code> 指定单个动作项）</td></tr>
+                  <tr><td><code>generated_commands</code></td><td>读取命名指令，需传 <code>params={"command_name": "twist"}</code></td></tr>
+                  <tr><td><code>builtin_sensor</code> / <code>height_scan</code></td><td>原生传感器切片 <code>"&lt;entity&gt;/&lt;sensor&gt;"</code> / RayCast 高度扫描 <code>"&lt;name&gt;"</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+      if (subKey === "act") {
+        return `
+          <div class="space-y-4 text-xs">
+            <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-center text-[var(--code-foreground)]">
+              processed = clip(raw × scale + offset)  |  每 decimation 子步执行 apply_action()  |  内置 3 帧历史 (action / prev / prev_prev)
+            </div>
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>动作类型 (<code>mjlab.envs.mdp.actions</code>)</th><th>目标机制与精确默认行为</th></tr></thead>
+                <tbody>
+                  <tr><td><code>JointPositionActionCfg</code></td><td>绝对位置目标；<code>use_default_offset=True</code>（默认）时输出 0=默认站姿；<strong>自动减去 <code>encoder_bias</code></strong> 形成真机 PD 零偏闭环</td></tr>
+                  <tr><td><code>RelativeJointPositionActionCfg</code></td><td>增量目标 <code>current_pos + action * scale</code>，输出 0=原地定格</td></tr>
+                  <tr><td><code>JointVelocityActionCfg</code></td><td>速度目标（轮子首选）；<strong>支持 <code>use_default_offset: bool = True</code></strong>（默认加 <code>default_joint_vel</code>）</td></tr>
+                  <tr><td><code>JointEffortActionCfg</code></td><td>直接力矩目标（<strong>无</strong> <code>use_default_offset</code>）</td></tr>
+                  <tr><td><code>TendonLengthActionCfg</code> / <code>TendonVelocityActionCfg</code> / <code>TendonEffortActionCfg</code></td><td>绳驱/灵巧手肌腱控制（正则匹配 tendon 名称）</td></tr>
+                  <tr><td><code>SiteEffortActionCfg</code></td><td>在命名 site 直接施力/力矩（四旋翼无人机推力）</td></tr>
+                  <tr><td><code>DifferentialIKActionCfg</code></td><td>阻尼最小二乘（DLS）逆运动学，<strong>每 decimation 子步跑 1 次 IK</strong>；自动维度：3D（仅位置）/ 6D（相对位置+轴角）/ 7D（绝对位置+四元数）。核心旋钮：<code>frame_type</code>, <code>frame_name</code>, <code>damping</code>, <code>max_dq</code>, <code>joint_limit_weight</code>, <code>posture_weight</code>, <code>posture_target</code>, <code>delta_pos_scale</code>, <code>delta_ori_scale</code>；提供 <code>compute_dq()</code> 离线多步 IK</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-[var(--muted-foreground)]"><strong>多动作项组合：</strong>在 <code>actions</code> 字典中可注册多个 term（如 <code>arm_joints</code> 位置 + <code>wheel_joints</code> 速度，或跨实体控制），<code>ActionManager</code> 严格按字典注册顺序切分策略输出并独立路由。</p>
+          </div>`;
+      }
+      if (subKey === "rew") {
+        return `
+          <div class="space-y-4 text-xs">
+            <div class="callout-ok rounded-lg p-3 leading-relaxed">
+              <strong>计算与日志公式（<code>reward_manager.py</code>）：</strong>
+              每步 <code>r_step = Σ (nan_to_num(func(env, **params) × weight × scale))</code>（<code>scale_rewards_by_dt=True</code> 时 <code>scale = step_dt</code>）；回合 reset 时记录 <code>Episode_Reward/&lt;name&gt; = mean(_episode_sums) / max_episode_length_s</code>（每秒得分率）。调试可直接查 <code>reward_manager.term_rewards</code> 和 <code>get_term(name)</code>。
+            </div>
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>内置函数 (<code>mjlab.envs.mdp.rewards</code>)</th><th>用途与权重建议</th></tr></thead>
+                <tbody>
+                  <tr><td><code>is_alive</code> / <code>is_terminated</code></td><td>存活返 1.0（正权重）；仅<strong>非超时失败</strong>返 1.0（负权重，正常 <code>time_out</code> 不触发！）</td></tr>
+                  <tr><td><code>joint_torques_l2</code> / <code>joint_vel_l2</code> / <code>joint_acc_l2</code></td><td>执行器力矩 / 关节速度 / 加速度 L2 惩罚（负权重）</td></tr>
+                  <tr><td><code>action_rate_l2</code> / <code>action_acc_l2</code></td><td>一阶差分 <code>||a_t - a_{t-1}||²</code> / 二阶差分 <code>||a_t - 2a_{t-1} + a_{t-2}||²</code>（治真机高频抖动）</td></tr>
+                  <tr><td><code>electrical_power_cost</code> <em>(class)</em></td><td>仅累加正机械功耗（再生发电不惩罚）</td></tr>
+                  <tr><td><code>joint_pos_limits</code></td><td>超出 <code>soft_joint_pos_limits</code> 的惩罚，安全范围内为 0</td></tr>
+                  <tr><td><code>flat_orientation_l2</code> / <code>posture</code> <em>(class)</em></td><td><code>g_x² + g_y²</code> 机身水平惩罚 / 指数核 <code>exp(-mean(err²/std²))</code> 有界姿态奖励</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+      if (subKey === "term") {
+        return `
+          <div class="space-y-4 text-xs">
+            <div class="callout-err rounded-lg p-3 leading-relaxed">
+              <strong>双通道铁律：</strong><code>time_out=True</code> → Gym <code>truncated</code>（当 <code>is_finite_horizon=False</code> 时 PPO 做 Value Bootstrapping，不触发 <code>is_terminated</code>）；<code>time_out=False</code>（默认）→ Gym <code>terminated</code>（失败终止，未来价值=0，触发失败惩罚）。
+            </div>
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>内置函数 (<code>mjlab.envs.mdp.terminations</code>)</th><th>精确实现与注意</th></tr></thead>
+                <tbody>
+                  <tr><td><code>time_out</code></td><td><code>episode_length_buf &gt;= max_episode_length</code>，注册时<strong>务必加 <code>time_out=True</code></strong></td></tr>
+                  <tr><td><code>bad_orientation</code></td><td><code>acos(clamp(-projected_gravity[:, 2], -1, 1)) &gt; limit_angle</code>（单位：弧度；山地通用，对 yaw 免疫）</td></tr>
+                  <tr><td><code>root_height_below_minimum</code></td><td><code>root_link_pos_w[:, 2] &lt; minimum_height</code>（世界绝对 z，崎岖地形慎用！）</td></tr>
+                  <tr><td><code>nan_detection</code></td><td><code>NanGuard.detect_nans(env.sim.data)</code>，物理发散立刻干净熔断重置</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+      if (subKey === "cmd") {
+        return `
+          <div class="space-y-4 text-xs">
+            <p class="text-[var(--muted-foreground)]">所有指令项必须是 <code>CommandTerm</code> 子类 + <code>CommandTermCfg</code>（实现 <code>build(env)</code>）。支持 <code>resampling_time_range=(min, max)</code> 随机重采样 + reset 无条件重采样 + <code>debug_vis=True</code> 可视化。</p>
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>内置 Command</th><th>任务与核心能力</th></tr></thead>
+                <tbody>
+                  <tr><td><code>UniformVelocityCommandCfg</code></td><td>平面速度 <code>[vx, vy, ωz]</code>；内置 <strong>standing mode</strong>（抽部分环境发 0 速练站稳）与 <strong>heading mode</strong>（P 控跟踪目标航向角）</td></tr>
+                  <tr><td><code>LiftingCommandCfg</code></td><td>操作物体 3D 目标位置，支持固定/动态难度，自动统计位置误差与成功率</td></tr>
+                  <tr><td><code>MotionCommandCfg</code></td><td>流式播放 <code>.npz</code> 动捕片段；支持 <strong>4 种</strong>起始帧采样模式：<code>"start"</code> / <code>"uniform"</code> (标准 RSI) / <code>"adaptive"</code> (专挑难帧补课) / <code>"external"</code>（配合 <code>set_sampling_distribution()</code> 由外部自定义采样分布）；Viewer 带半透明幽灵机器人</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="callout-warn rounded-lg p-3 leading-relaxed">
+              <strong>自定义 Command 必避陷阱：</strong><code>_update_command(env_ids)</code> 在每步推进（<code>env_ids=None</code>）和部分环境 reset 后（<code>env_ids=reset_ids</code>）都会调用！有状态推进（如帧号 +1）必须按 <code>env_ids</code> 切片，否则局部 reset 会把全场其他环境误推进！
+            </div>
+          </div>`;
+      }
+      if (subKey === "evt") {
+        return `
+          <div class="space-y-4 text-xs">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)]"><div class="font-mono font-bold text-[var(--chart-1)]">"startup"</div><div class="text-[var(--muted-foreground)] mt-1">启动全场跑 1 次（传 <code>env_ids=None</code>！固定物理 DR 首选）</div></div>
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)]"><div class="font-mono font-bold text-[var(--success)]">"reset"</div><div class="text-[var(--muted-foreground)] mt-1">每局重置触发；可用 <code>min_step_count_between_reset</code> 节流</div></div>
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)]"><div class="font-mono font-bold text-[var(--warning)]">"interval"</div><div class="text-[var(--muted-foreground)] mt-1">按 <code>interval_range_s</code> 跨回合定时触发（可配 <code>is_global_time</code>）</div></div>
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)]"><div class="font-mono font-bold text-[var(--chart-4)]">"step"</div><div class="text-[var(--muted-foreground)] mt-1">每步全场触发（如 <code>apply_body_impulse</code>，必须轻量）</div></div>
+            </div>
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>内置事件 (<code>mjlab.envs.mdp.events</code>)</th><th>精确作用</th></tr></thead>
+                <tbody>
+                  <tr><td><code>reset_scene_to_default</code></td><td>所有实体回默认姿态+速度（自带默认事件）；<strong>同时支持将固定基座 mocap 实体放置到各自 <code>env_origins</code></strong>（固定基座实体启动时由 <code>auto_wrap_fixed_base_mocap</code> 自动包装）</td></tr>
+                  <tr><td><code>reset_root_state_uniform</code></td><td>根位姿/速度均匀随机偏移（支持浮动基座和 mocap 固定基座；非 mocap 固定基座调用会报 <code>ValueError</code>）</td></tr>
+                  <tr><td><code>reset_root_state_from_flat_patches</code></td><td>在分配的子地形平地补丁上安全出生（无平地时回退 uniform）</td></tr>
+                  <tr><td><code>reset_joints_by_offset</code></td><td>关节位置/速度叠加均匀随机偏移（自动 clamp 至软限位）</td></tr>
+                  <tr><td><code>push_by_setting_velocity</code></td><td>直接叠加速度增量模拟推搡（配 <code>interval</code>）</td></tr>
+                  <tr><td><code>apply_external_force_torque</code> / <code>apply_body_impulse</code></td><td>MuJoCo 外力/力矩；<code>apply_body_impulse</code>（配 <code>step</code>）带持续时间、冷却、施力偏心与力箭头可视化</td></tr>
+                  <tr><td><code>randomize_terrain</code></td><td>无视课程随机分配子地形行列（评估/play 用）</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+      if (subKey === "cur_met") {
+        return `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
+              <h3 class="text-sm font-bold text-[var(--chart-1)]">CurriculumManager（reset 时触发，日志 <code>Curriculum/&lt;name&gt;</code>）</h3>
+              <ul class="list-disc pl-4 space-y-1.5 text-[var(--muted-foreground)] leading-relaxed">
+                <li><code>terrain_levels_vel</code>：按本局走过距离自动升级/降级地形难度行。</li>
+                <li><code>commands_vel</code>：按训练总步数分阶段拓宽目标速度范围。</li>
+                <li><code>reward_curriculum</code>：按 <code>step</code> 阶段表动态修改奖励的 <code>weight</code> 和/或 <code>params</code>。</li>
+                <li><code>termination_curriculum</code>：按阶段逐步收紧终止条件参数。</li>
+              </ul>
+            </div>
+            <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
+              <h3 class="text-sm font-bold text-[var(--success)]">MetricsManager（纯监控无权重，日志 <code>Episode_Metrics/&lt;name&gt;</code>）</h3>
+              <p class="text-[var(--muted-foreground)]">返回 <code>[N]</code> 标量，不乘 <code>dt</code> 不参与梯度，4 种 <code>reduce</code>：<code>"mean"</code>（按各环境实际步数求均值）、<code>"last"</code>（末步值，适合成功率）、<code>"max"</code>（峰值）、<code>"sum"</code>（总累计）。</p>
+              <div class="callout-warn rounded p-2 mt-1">
+                <strong>高频采样模式 <code>per_substep=True</code>：</strong>在 <code>decimation</code> 子步循环内由 <code>compute_substep()</code> 每物理步调用（可捕捉峰值力矩/速度）；注意子步循环中途仅 <code>qpos/qvel/act</code> 为最新值！
+              </div>
+            </div>
+          </div>`;
+      }
+      // rec: RecorderManager
+      return `
+        <div class="space-y-4 text-xs">
+          <div class="callout-info rounded-lg p-3.5 space-y-1.5">
+            <div class="font-bold text-[var(--chart-1)]">第 9 位管家：<code>RecorderManager</code>（<code>recorders: dict[str, RecorderTermCfg]</code>）</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              用于采集演示轨迹、离线 RL 数据集或训练回放（如 HDF5/NPZ）。当 <code>cfg.recorders</code> 为空时自动替换为零开销的 <code>NullRecorderManager</code>。与其余 8 位管家不同，它不是按 <code>compute()/reset()</code> 调度，而是挂载在 <strong>4 个生命周期钩子</strong>上：
+            </p>
+            <ul class="list-disc pl-5 space-y-1 text-[var(--foreground)]">
+              <li><code>record_pre_reset(env_ids)</code>：在 <code>_reset_idx</code> <strong>之前</strong>触发（此时终态观测、动作与奖励都完好未清零！）。</li>
+              <li><code>record_post_reset(env_ids)</code>：在 <code>reset()</code> 或 auto-reset 完成并算完新回合第 0 帧 <code>obs_buf</code> 后触发。</li>
+              <li><code>record_post_step()</code>：每步 <code>step()</code> 末尾触发。</li>
+              <li><code>close()</code>：环境关闭时刷盘保存文件。</li>
+            </ul>
+          </div>
+          <div class="callout-err rounded-lg p-3 leading-relaxed">
+            <strong class="text-[var(--error)]">关键踩坑（<code>recorder_manager.py:70-124</code>）：</strong>
+            当 <code>auto_reset=True</code> 时，执行到 <code>record_post_step()</code> 时，本步刚终止的环境已经被 <code>_reset_idx()</code> 重置了——它们的 <code>action_manager.action</code> 已被清零且 <code>obs_buf</code> 已变成下一局的第 0 帧！因此<strong>采集终止步的 <code>(terminal_obs, terminal_action)</code> 必须在 <code>record_pre_reset()</code> 里完成</strong>！
+          </div>
+        </div>`;
+    }
+
+    // =========================================================================
+    // 10 COMPLETE REFERENCE CHAPTERS
+    // =========================================================================
+    const SECTIONS = [
+      {
+        id: "arch",
+        num: "01",
+        title: "系统架构与硬件执行模型",
+        short: "CPU/GPU · Warp · CUDA Graph · TorchArray",
+        keywords: "CPU GPU MuJoCo Warp CUDA Graph TorchArray 零拷贝 进程 控制流 数据流 显存 CUDA_VISIBLE_DEVICES",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-blue">01 · Execution Model</span>
+              <h2 class="text-lg font-bold mt-1">系统架构与硬件执行模型（CPU 控制流 × GPU 数据流）</h2>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">先彻底厘清“谁跑在 CPU、谁跑在 GPU、Warp 与 PyTorch 同进程零拷贝、以及 4 张 CUDA Graph 的真实职责”。</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
+                <div class="font-bold text-[var(--chart-1)]">CPU 的真实职责（总指挥 · 控制流）</div>
+                <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)] leading-relaxed">
+                  <li><strong class="text-[var(--foreground)]">启动重活</strong>：解析 MJCF XML、生成程序化地形网格、CPU 版 MuJoCo 编译 <code>MjModel</code>、首次将 Warp Python 内核编译成 CUDA 代码。</li>
+                  <li><strong class="text-[var(--foreground)]">训练热循环</strong>：运行你的 Python 控制流（<code>step()</code>、Manager 调度），向 GPU 发射算子指令或触发 CUDA Graph 回放。</li>
+                  <li><strong class="text-[var(--foreground)]">外围杂活</strong>：写 TensorBoard/WandB 标量日志、存 <code>.pt</code> 权重、Viewer 交互与视频编码。</li>
+                  <li><strong class="text-[var(--foreground)]">硬件建议</strong>：重单核主频；单卡 8~16 核足够，多卡按每卡 4~8 核配。</li>
+                </ul>
+              </div>
+              <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
+                <div class="font-bold text-[var(--success)]">GPU 的真实职责（主力车间 · 数据流）</div>
+                <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)] leading-relaxed">
+                  <li><strong class="text-[var(--foreground)]">MuJoCo Warp 物理计算</strong>：Google DeepMind × NVIDIA 联合开发的 GPU 版 MuJoCo，在单块显存内并行推进 <code>N</code>（如 4096）个平行世界。</li>
+                  <li><strong class="text-[var(--foreground)]">全部张量运算</strong>：自定义 Observation/Reward/Termination/Event 里的 <code>torch.*</code> 运算（只要输入在 GPU 上），全部在 GPU 异步执行。</li>
+                  <li><strong class="text-[var(--foreground)]">神经网络与 PPO 更新</strong>：Actor/Critic 推理、<code>RolloutStorage</code>、GAE 与反向传播全程不离显存。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="callout-info rounded-lg p-3.5 text-xs space-y-1.5">
+              <div class="font-bold text-[var(--foreground)]">核心澄清：Warp 与 PyTorch 是“同进程、同显存、零拷贝”，绝不是跨进程通信！</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                两者运行在<strong>同一个 Python 进程</strong>内，共享<strong>同一块 GPU 物理显存</strong>。<code class="text-[var(--code-foreground)]">TorchArray</code>（<code>src/mjlab/sim/sim_data.py</code>）通过 <code>wp.to_torch(wp_array)</code> 拿到指向同一显存地址的 PyTorch 视图，并自动对齐 Warp 的 CUDA Stream，实现 <strong>0 字节拷贝 + 兼容 CUDA Graph</strong>。
+              </p>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">4 张核心 CUDA Graph 的精确职责（已对照 <code>sim.py:529-566</code> 校对）</h3>
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th>方法</th><th>底层 Warp 调用</th><th>精确职责</th><th>调用时机</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>sim.step()</code></td><td><code>mjwarp.step(wp_model, wp_data)</code></td><td>单物理子步推进（内含 pre-integration <code>forward</code> + 数值积分）</td><td><code>decimation</code> 子步循环内</td></tr>
+                    <tr><td><code>sim.forward()</code></td><td><code>mjwarp.forward(wp_model, wp_data)</code></td><td>重算全部运动学与动力学衍生量（<code>xpos/xquat/cvel/contact</code> 及<strong>原生 MuJoCo <code>sensordata</code></strong>），不积分 <code>qpos/qvel</code></td><td><code>step()</code> 末尾 reset 之后（每步仅 1 次）</td></tr>
+                    <tr><td><code>sim.sense()</code></td><td><code>SensorContext</code>（<code>refit_bvh</code> + <code>mjwarp.render</code> + <code>raycast_kernel</code>）</td><td><strong>仅刷新 GPU 视觉/射线传感器</strong>（<code>CameraSensor</code>、<code>RayCastSensor</code>、<code>TerrainHeightSensor</code>）；若场景无此类传感器则<strong>直接 no-op 返回</strong>！</td><td><code>forward()</code> 之后、<code>obs.compute()</code> 之前</td></tr>
+                    <tr><td><code>sim.reset(env_ids)</code></td><td><code>mjwarp.reset_data(..., reset=mask)</code></td><td>按布尔掩码重置指定环境的底层 MuJoCo 临时状态</td><td><code>_reset_idx(env_ids)</code> 内</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>`
+      },
+      {
+        id: "memory",
+        num: "02",
+        title: "物理内存模型与 EntityData 全接口",
+        short: "sim.data · qpos/qvel 坐标系 · cvel · joint_torques 坑 · 瞬移 vs 驱动",
+        keywords: "sim.data sim.model qpos qvel nq nv nsensordata free ball 四元数 错位 cvel EntityData property 副本 joint_torques actuator_force qfrc_actuator write_joint_state_to_sim set_joint_position_target write_external_wrench_to_sim root_link root_com",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-green">02 · Memory & EntityData API</span>
+              <h2 class="text-lg font-bold mt-1">物理内存模型、EntityData 读写全表与两大高频陷阱</h2>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">1. 全局唯一数据表 <code>sim.data</code>（2D / 3D 张量总览）</h3>
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th>核心字段</th><th>精确形状</th><th>分类</th><th>说明</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>sim.data.qpos</code></td><td><code>[N, nq]</code></td><td><span class="px-1.5 py-0.5 rounded b-green">原始状态</span></td><td>全局广义坐标（浮动基座 pos3+quat4、滑动位移、关节角拼接）</td></tr>
+                    <tr><td><code>sim.data.qvel</code></td><td><code>[N, nv]</code></td><td><span class="px-1.5 py-0.5 rounded b-green">原始状态</span></td><td>全局广义速度（<strong>注意坐标系！</strong>见下方第 2 条）</td></tr>
+                    <tr><td><code>sim.data.ctrl</code></td><td><code>[N, nu]</code></td><td><span class="px-1.5 py-0.5 rounded b-blue">控制输入</span></td><td>所有 MuJoCo 执行器实时控制输入（由 <code>scene.write_data_to_sim()</code> 写入）</td></tr>
+                    <tr><td><code>sim.data.xfrc_applied</code></td><td><code>[N, nbody, 6]</code></td><td><span class="px-1.5 py-0.5 rounded b-blue">外力输入</span></td><td>施加在各刚体上的 6D 外力/力矩（<strong>持续生效直至显式清零或 reset！</strong>）</td></tr>
+                    <tr><td><code>sim.data.xpos / xquat</code></td><td><code>[N, nbody, 3/4]</code></td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td>刚体世界坐标与四元数（依赖 <code>sim.forward()</code> 刷新）</td></tr>
+                    <tr><td><code>sim.data.cvel</code></td><td><code>[N, nbody, 6]</code></td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td>6D 空间速度：<code>[0:3]</code> 角速度，<code>[3:6]</code> 相对 <code>subtree_com</code> 的线速度；<code>EntityData</code> 自动换算成世界/机身系速度</td></tr>
+                    <tr><td><code>sim.data.sensordata</code></td><td><code>[N, nsensordata]</code></td><td><span class="px-1.5 py-0.5 rounded b-purple">原生传感</span></td><td>所有 MuJoCo 原生传感器平铺读数（由 <strong><code>sim.forward()</code></strong> 刷新，非 <code>sim.sense()</code>！）</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="callout-warn rounded-lg p-3.5 text-xs space-y-2">
+              <div class="font-bold text-[var(--warning)]">2. <code>qpos</code> vs <code>qvel</code> 的双重陷阱：维度错位 + 混合坐标系！</div>
+              <p class="text-[var(--foreground)] leading-relaxed">
+                存在 <code>free</code> / <code>ball</code> 关节时：① 四元数占 4 维、角速度占 3 维，导致 <code>nq != nv</code> 且关节下标错一位；② <strong>MuJoCo 隐蔽约定（<code>entity/data.py:133</code>）</strong>：自由基座的 <code>qvel[0:3]</code> 线速度是<strong>世界坐标系（world frame）</strong>，而 <code>qvel[3:6]</code> 角速度却是<strong>机身坐标系（body frame）</strong>！
+              </p>
+              ${codeBlock(`# 12 关节四足机器狗内存排布：
+qpos [N, 19]:  [0:3] 机身 pos_w(3) | [3:7] 机身 quat_w(4)   | [7:19] 12 腿关节角
+qvel [N, 18]:  [0:3] 线速度 vel_w(3)| [3:6] 角速度 ang_b(3)! | [6:18] 12 腿关节速度
+# 👆 所以读写状态一律通过 EntityData / Entity 封装接口，避免手算下标与坐标系出错！`, "memory layout")}
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">3. <code>EntityData</code> 命名约定 + <code>joint_torques</code> 经典陷阱</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                <code>robot.data</code> 内部用 <code>self.data</code> 引用全局 <code>sim.data</code>，属性命名遵循严格后缀约定：<code>_w</code>（世界系）vs <code>_b</code>（机身系），<code>root_link_*</code>（刚体原点）vs <code>root_com_*</code>（质心）。此外 PyTorch 高级索引属性返回的是<strong>副本（copy）</strong>，禁止直接对属性赋值！
+              </p>
+              <div class="callout-err rounded-lg p-3 text-xs space-y-1 leading-relaxed">
+                <div class="font-bold text-[var(--error)]">力矩读取陷阱（<code>entity/data.py:419-464</code>）：<code>robot.data.joint_torques</code> 会直接抛 <code>NotImplementedError</code>！</div>
+                <p class="text-[var(--muted-foreground)]">
+                  因为 MuJoCo 里“执行器空间”与“关节 DoF 空间”未必一一对应（如肌腱/传动比）。请按需选用：
+                  <strong><code>robot.data.actuator_force</code></strong>（<code>[N, nu]</code>，执行器输出力/力矩）、
+                  <strong><code>robot.data.qfrc_actuator</code></strong>（<code>[N, nv]</code>，投影到关节 DoF 空间的执行器广义力）、或
+                  <strong><code>robot.data.qfrc_external</code></strong>（外力 <code>xfrc_applied</code> 经雅可比投影的广义力）。
+                </p>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">4. <code>Entity</code> 完整写入接口对照：上帝瞬移 (<code>write_*</code>) vs 物理驱动 (<code>set_*_target</code>)</h3>
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th>类别</th><th>常用方法（<code>entity.py:916-1252</code>）</th><th>底层行为与注意</th></tr></thead>
+                  <tbody>
+                    <tr><td><span class="px-1.5 py-0.5 rounded b-red">上帝瞬移</span></td><td><code>write_root_state_to_sim</code> / <code>write_root_link_pose_to_sim</code> / <code>write_root_link_velocity_to_sim</code> (世界系) / <code>write_root_link_velocity_b_to_sim</code> (机身系，<code>forward</code> 前可安全调用) / <code>write_root_com_velocity_to_sim</code></td><td>直接覆写全局 <code>sim.data.qpos / qvel</code>；不守物理定律，用于 reset / RSI / 速度推搡；写完后衍生量需等 <code>sim.forward()</code> 刷新</td></tr>
+                    <tr><td><span class="px-1.5 py-0.5 rounded b-red">关节/外力直写</span></td><td><code>write_joint_state_to_sim</code> / <code>write_joint_position_to_sim</code> / <code>write_joint_velocity_to_sim</code> / <code>write_mocap_pose_to_sim</code> / <code>write_ctrl_to_sim</code> / <code>write_external_wrench_to_sim</code></td><td><code>write_external_wrench_to_sim</code> 写入 <code>xfrc_applied</code> 后<strong>跨步持续生效</strong>，必须在冷却期显式清零！</td></tr>
+                    <tr><td><span class="px-1.5 py-0.5 rounded b-green">物理电机驱动</span></td><td>7 个目标缓存接口：<code>set_joint_position/velocity/effort_target</code>、<code>set_tendon_len/vel/effort_target</code>、<code>set_site_effort_target</code></td><td>先写入 <code>EntityData.*_target</code> 缓存；等 <code>scene.write_data_to_sim()</code> 统一经各 <code>Actuator.compute()</code> 算 PD/限幅/延迟后写入 <code>sim.data.ctrl</code>，完全守物理定律！</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>`
+      },
+      {
+        id: "scene_sim",
+        num: "03",
+        title: "Scene · Entity · Actuator · Terrain",
+        short: "MjSpec 拼装 · 10 种执行器 · 执行器延迟 · 异构网格 · 地形",
+        keywords: "Scene SceneCfg MjSpec attach compile scene.xml EntityCfg VariantEntityCfg Actuator BuiltinPositionActuatorCfg BuiltinMuscleActuatorCfg DcMotorActuatorCfg LearnedMlpActuatorCfg delay_min_lag armature frictionloss TerrainGeneratorCfg BoxPyramidStairsTerrainCfg",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-purple">03 · Simulation Layer</span>
+              <h2 class="text-lg font-bold mt-1">Scene 拼装链路、10 种执行器（含延迟/异构网格）与程序化地形</h2>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">1. XML → GPU 仿真器拼装链路 & 异构多世界（<code>VariantEntityCfg</code>）</h3>
+              ${codeBlock(`① EntityCfg.spec_fn() 读取各自 XML → 独立子 MjSpec（若有多种几何变体可用 VariantEntityCfg）
+② Scene.__init__() 读空模板 src/mjlab/scene/scene.xml → 父 MjSpec
+③ Scene 依次 attach：_add_terrain() → _add_entities() → _add_sensors() → 可选 spec_fn(spec) 回调
+④ Simulation 调 spec.compile() → CPU MjModel → mjwarp.put_model/put_data → GPU 显存
+⑤ scene.initialize(mj_model, model, data) → 建 EntityIndexing & EntityData`, "build pipeline")}
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="callout-warn rounded-lg p-3">
+                  <strong>XML <code>&lt;option&gt;</code> 避坑：</strong><code>MjSpec.attach()</code> 不会向上继承子 XML 的 <code>&lt;option&gt;</code>，所有引擎选项（<code>timestep</code> / <code>disableflags</code> / <code>impratio</code> / <code>cone</code>）必须写在 <code>SimulationCfg(mujoco=MujocoCfg(...))</code> 里！
+                </div>
+                <div class="callout-info rounded-lg p-3">
+                  <strong>异构世界（<code>VariantEntityCfg</code>）：</strong>v1.6 支持不同并行环境加载不同物体网格/变体（通过 <code>sim.world_to_variant</code> 映射），适合多物体抓取泛化训练！
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">2. 全部 10 种内置执行器（<code>mjlab.actuator</code>）选型表</h3>
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th>配置类（共 10 种）</th><th>计算位置</th><th>特点与适用场景</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>BuiltinPositionActuatorCfg</code></td><td>MuJoCo 原生（最快）</td><td>原生隐式位置 PD 伺服（<code>stiffness</code>/<code>damping</code>/<code>effort_limit</code>），数值极稳</td></tr>
+                    <tr><td><code>BuiltinPdActuatorCfg</code></td><td>MuJoCo 原生</td><td>同时接收位置+速度目标的原生 PD 执行器</td></tr>
+                    <tr><td><code>BuiltinVelocityActuatorCfg</code></td><td>MuJoCo 原生</td><td>速度伺服（轮式机器人首选）</td></tr>
+                    <tr><td><code>BuiltinMotorActuatorCfg</code></td><td>MuJoCo 原生</td><td>直接力矩/力驱动</td></tr>
+                    <tr><td><code>BuiltinDcMotorActuatorCfg</code></td><td>MuJoCo 原生</td><td>原生带转矩-转速外特性限幅的直流电机</td></tr>
+                    <tr><td><code>BuiltinMuscleActuatorCfg</code></td><td>MuJoCo 原生</td><td>生物力学肌肉-肌腱激活力模型</td></tr>
+                    <tr><td><code>IdealPdActuatorCfg</code></td><td>PyTorch 显式力矩</td><td>每物理子步在 PyTorch 算 PD 力矩再写 <code>ctrl</code>，便于扩展</td></tr>
+                    <tr><td><code>DcMotorActuatorCfg</code></td><td>PyTorch 显式力矩</td><td>带峰值饱和与反电动势速度衰减曲线的直流电机模型</td></tr>
+                    <tr><td><code>LearnedMlpActuatorCfg</code></td><td>PyTorch 神经网络</td><td>用真机实测数据训好的 MLP 电机网络替代解析模型</td></tr>
+                    <tr><td><code>XmlActuatorCfg</code></td><td>包装 XML 执行器</td><td>直接复用 MJCF 里已有的 <code>&lt;actuator&gt;</code> 定义</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="callout-info rounded-lg p-3 text-xs leading-relaxed">
+                <strong>执行器级指令延迟 & 被动关节参数（<code>actuator/actuator.py:67-88</code>）：</strong>
+                所有 <code>ActuatorCfg</code> 均支持执行器级延迟（<code>delay_min_lag</code>, <code>delay_max_lag</code>, <code>delay_hold_prob</code>, <code>delay_update_period</code>, <code>delay_per_env_phase</code>）——注意单位是<strong>物理步 <code>physics_dt</code></strong>（与观测延迟的<strong>控制步 <code>step_dt</code></strong> 不同！）。另外注意区分被动关节阻尼/摩擦（<code>armature</code>, <code>frictionloss</code>, <code>viscous_damping</code>）与主动 PD 增益 <code>damping</code>。
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">3. 程序化地形（<code>mjlab.terrains</code> 完整类名）</h3>
+              <ul class="list-disc pl-5 text-xs text-[var(--muted-foreground)] space-y-1.5 leading-relaxed">
+                <li><strong class="text-[var(--foreground)]">平地</strong>：<code>TerrainEntityCfg(terrain_type="plane")</code></li>
+                <li><strong class="text-[var(--foreground)]">网格生成器</strong>：<code>TerrainEntityCfg(terrain_type="generator", terrain_generator=TerrainGeneratorCfg(...), max_init_terrain_level=5)</code>，按 <code>(num_rows 难度 × num_cols 类型)</code> 排布，自动生成 <code>scene.env_origins [N, 3]</code>。</li>
+                <li><strong class="text-[var(--foreground)]">几何体子地形</strong>：<code>BoxFlatTerrainCfg</code>、<code>BoxPyramidStairsTerrainCfg</code>、<code>BoxInvertedPyramidStairsTerrainCfg</code>、<code>BoxRandomGridTerrainCfg</code>、<code>BoxRandomSpreadTerrainCfg</code>、<code>BoxOpenStairsTerrainCfg</code>、<code>BoxRandomStairsTerrainCfg</code>、<code>BoxSteppingStonesTerrainCfg</code>、<code>BoxNarrowBeamsTerrainCfg</code>、<code>BoxTiltedGridTerrainCfg</code>、<code>BoxNestedRingsTerrainCfg</code>。</li>
+                <li><strong class="text-[var(--foreground)]">高度场子地形</strong>：<code>HfPyramidSlopedTerrainCfg</code>、<code>HfRandomUniformTerrainCfg</code>、<code>HfWaveTerrainCfg</code>、<code>HfDiscreteObstaclesTerrainCfg</code>、<code>HfPerlinNoiseTerrainCfg</code>。</li>
+                <li><strong class="text-[var(--foreground)]">平地出生点采样</strong>：配 <code>FlatPatchSamplingCfg</code> + 事件 <code>reset_root_state_from_flat_patches</code>。</li>
+              </ul>
+            </div>
+          </div>`
+      },
+      {
+        id: "sensors",
+        num: "04",
+        title: "Sensors 传感器完全参考",
+        short: "Builtin · Contact (自碰撞/历史) · RayCast · Camera (RGB-D+分割)",
+        keywords: "Sensor BuiltinSensor ContactSensor self_collision history_length track_air_time RayCastSensor TerrainHeightSensor CameraSensor segmentation ObjRef",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-blue">04 · Sensors</span>
+              <h2 class="text-lg font-bold mt-1">Sensors 传感器体系（挂载在 <code>SceneCfg.sensors</code>，用 <code>env.scene[name]</code> 读取）</h2>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>传感器类型</th><th>刷新通道</th><th>核心输出 (<code>sensor.data</code>)</th><th>关键工程细节</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>BuiltinSensorCfg</code></td>
+                    <td><code>sim.forward()</code></td>
+                    <td>经 <code>mdp.builtin_sensor(params={"sensor_name": "&lt;entity&gt;/&lt;sensor&gt;"})</code> 读 <code>sensordata</code></td>
+                    <td>IMU 线速度/角速度/加速度、关节力矩等原生 MuJoCo 传感器</td>
+                  </tr>
+                  <tr>
+                    <td><code>ContactSensorCfg</code></td>
+                    <td><code>sim.forward()</code> + <code>scene.update()</code></td>
+                    <td><code>found</code>, <code>force</code>, <code>torque</code>, <code>current_air_time</code>, <code>last_air_time</code>, <code>force_history</code></td>
+                    <td>① <code>primary</code> 与 <code>secondary</code> 均指向自身 <code>subtree</code> 即为自碰撞传感器！<br/>② <strong>非足端碰撞必配 <code>history_length=decimation</code></strong> 防子步间漏检；足端配 <code>track_air_time=True</code> 已内置跨子步累计</td>
+                  </tr>
+                  <tr>
+                    <td><code>RayCastSensorCfg</code> / <code>TerrainHeightSensorCfg</code></td>
+                    <td><code>sim.sense()</code> (GPU 射线核)</td>
+                    <td>射线命中距离与高度（<code>GridPatternCfg</code> / <code>RingPatternCfg</code> / <code>PinholeCameraPatternCfg</code>）</td>
+                    <td><code>include_geom_groups=(0,)</code> 只扫地形；<code>ray_alignment="yaw"</code> 网格只随偏航转</td>
+                  </tr>
+                  <tr>
+                    <td><code>CameraSensorCfg</code></td>
+                    <td><code>sim.sense()</code> (<code>mjwarp.render</code>)</td>
+                    <td>GPU 批量渲染的 <strong><code>rgb</code>、<code>depth</code> 与 <code>segmentation</code>（语义分割）</strong> 张量</td>
+                    <td>由 <code>Scene.sensor_context</code> 共享渲染管线，支持相机位置/焦距 DR</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            ${codeBlock(`# 真实范例（go1/env_cfgs.py）：足端触地 + 自碰撞（带子步历史）
+feet_ground_cfg = ContactSensorCfg(
+    name="feet_ground_contact",
+    primary=ContactMatch(mode="geom", pattern=("FR_foot_collision", "FL_foot_collision", "RR_foot_collision", "RL_foot_collision"), entity="robot"),
+    secondary=ContactMatch(mode="body", pattern="terrain"),
+    fields=("found", "force"), reduce="netforce", num_slots=1, track_air_time=True,
+)
+self_collision_cfg = ContactSensorCfg(
+    name="self_collision",
+    primary=ContactMatch(mode="subtree", pattern="trunk", entity="robot"),
+    secondary=ContactMatch(mode="subtree", pattern="trunk", entity="robot"),
+    fields=("found", "force"), reduce="none", num_slots=1,
+    history_length=4,  # 等于 decimation，捕获子步内短暂碰撞！
+)`, "python · ContactSensorCfg")}
+          </div>`
+      },
+      {
+        id: "env_timing",
+        num: "05",
+        title: "环境配置与精确步进时序",
+        short: "ManagerBasedRlEnvCfg 精确默认值 · 9 管家加载 · step() 完整时序",
+        keywords: "ManagerBasedRlEnvCfg decimation timestep step_dt episode_length_s is_finite_horizon scale_rewards_by_dt auto_reset seed -1 step forward sense recorder compute_substep staleness",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-amber">05 · Environment & Exact Timing</span>
+              <h2 class="text-lg font-bold mt-1"><code>ManagerBasedRlEnvCfg</code> 精确默认值表与 <code>step()</code> 完整代码级时序</h2>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="ref-table">
+                <thead><tr><th>字段（对照 <code>manager_based_rl_env.py:52-164</code>）</th><th>精确默认值</th><th>工程语义</th></tr></thead>
+                <tbody>
+                  <tr><td><code>decimation: int</code></td><td><strong>必填（无默认值，<code>kw_only=True</code>）</strong></td><td>策略步长 <code>env.step_dt = physics_dt × decimation</code></td></tr>
+                  <tr><td><code>scene: SceneCfg</code></td><td><strong>必填（无默认值）</strong></td><td>地形、实体、传感器、<code>num_envs</code>、<code>env_spacing</code></td></tr>
+                  <tr><td><code>sim: SimulationCfg</code></td><td><code>MujocoCfg(timestep=0.002)</code></td><td>物理步长、求解器迭代、<code>nconmax</code>/<code>njmax</code></td></tr>
+                  <tr><td><code>episode_length_s: float</code></td><td><strong><code>0.0</code></strong>（任务内常设为 <code>20.0</code>）</td><td>最大步数 <code>env.max_episode_length = ceil(episode_length_s / step_dt)</code></td></tr>
+                  <tr><td><code>is_finite_horizon: bool</code></td><td><code>False</code></td><td><code>False</code>=超时走 <code>truncated</code> 做 bootstrap；<code>True</code>=超时算任务终点不 bootstrap</td></tr>
+                  <tr><td><code>scale_rewards_by_dt: bool</code></td><td><code>True</code></td><td>每项奖励乘 <code>step_dt</code>，使累计回报与控制频率解耦</td></tr>
+                  <tr><td><code>auto_reset: bool</code></td><td><code>True</code></td><td>自动重置终止环境并返回新回合第 0 帧观测；手动外循环可设 <code>False</code></td></tr>
+                  <tr><td><code>seed: int | None</code></td><td><code>None</code>（<strong>不调用 seed()</strong>）</td><td>仅当 <code>seed is not None</code> 时生效；传 <strong><code>seed=-1</code></strong> 才会自动随机生成一个种子并回写！</td></tr>
+                  <tr><td><code>events</code></td><td>自带 <code>reset_scene_to_default</code></td><td><strong>修改时切勿整锅覆写丢掉默认重置事件！</strong></td></tr>
+                  <tr><td><code>observations / actions / rewards / terminations / commands / curriculum / metrics / recorders</code></td><td><code>{}</code>（其余 8 个字典）</td><td>连同 <code>events</code> 共 <strong>9 大 Manager</strong>；<code>terminations</code> 为空时永不超时结束</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold"><code>env.step(action)</code> 完整 15 步源码级时序（<code>manager_based_rl_env.py:434-506</code>）</h3>
+              ${codeBlock(`1.  action_manager.process_action(action)            # 更新 3 帧历史 + 算 processed_action
+2.  for _ in range(decimation):                      # 物理子步循环 (每步 physics_dt)
+        action_manager.apply_action()                # 写 EntityData.*_target (自动扣 encoder_bias)
+        scene.write_data_to_sim()                    # Actuator 算 ctrl → 写 sim.data.ctrl
+        sim.step()                                   # CUDA Graph: 内部先 pre-integration forward 再积分 qpos/qvel
+        scene.update(dt=physics_dt)                  # 更新传感器历史 / 执行器状态
+        metrics_manager.compute_substep()            # 若配置了 per_substep=True 的指标则采样
+3.  episode_length_buf += 1; common_step_counter += 1
+4.  termination_manager.compute()                    # 产出 reset_terminated, reset_time_outs, reset_buf
+5.  reward_manager.compute(dt=step_dt)               # 读刚判的终止结果 + 实体状态 → reward_buf
+6.  metrics_manager.compute()
+7.  event_manager.apply("step") & apply("interval")  # 局中干扰（在 reset 前触发）
+8.  if auto_reset and len(reset_env_ids) > 0:
+        recorder_manager.record_pre_reset(reset_env_ids)  # ★ 捕获终态 (obs, action) 的最后窗口！
+        _reset_idx(reset_env_ids)                    # 课程 → sim/scene.reset → reset事件 → 8管家reset写日志
+        scene.write_data_to_sim(reset_env_ids)
+9.  sim.forward()                                    # ★ 全场单次 CUDA Graph forward：刷新 xpos/cvel/原生 sensordata！
+10. command_manager.compute(dt)                      # 刚重置环境 dt=0，其余 dt=step_dt
+11. sim.sense()                                      # CUDA Graph 刷新 Camera / RayCast（无此类传感器时为 no-op）
+12. obs_buf = observation_manager.compute(update_history=True)
+13. if auto_reset and len(reset_env_ids) > 0: recorder_manager.record_post_reset(reset_env_ids)
+14. recorder_manager.record_post_step()
+15. return obs_buf, reward_buf, reset_terminated, reset_time_outs, extras`, "python · step() exact order")}
+              <div class="callout-info rounded-lg p-3 text-xs leading-relaxed">
+                <strong>单次 <code>forward()</code> 权衡：</strong>出 <code>decimation</code> 循环时，衍生量（<code>xpos/cvel/sensordata</code>）比最新 <code>qpos</code> 滞后恰好 1 个 <code>physics_dt</code>（默认 <code>0.002s = 2ms</code>；若任务设 <code>timestep=0.005</code> 则为 <code>5ms</code>）。全场所有环境、每一步滞后完全一致，MDP 严格良定义；第 9 步统一补这 1 次 <code>sim.forward()</code> 同时刷新了“非重置环境”和“刚重置环境”，省去一半前向开销！
+              </div>
+            </div>
+          </div>`
+      },
+      {
+        id: "managers",
+        num: "06",
+        title: "9 大 Manager 完全 API 手册",
+        short: "通用机制 + Obs/Act/Rew/Term/Cmd/Evt/Cur/Met/Rec",
+        keywords: "SceneEntityCfg asset_cfg resolve ManagerTermBase ObservationManager ActionManager DifferentialIKAction RewardManager TerminationManager CommandManager EventManager CurriculumManager MetricsManager RecorderManager per_substep record_pre_reset nan_policy NoiseCfg",
+        render: () => {
+          const pills = MGR_SUBS.map(s =>
+            `<button type="button" role="tab" aria-selected="${activeMgrSub === s.k}" onclick="switchMgrSub('${s.k}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+              activeMgrSub === s.k ? "subtab-active" : "border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)]"
+            }">${esc(s.label)}</button>`
+          ).join("");
+          return `
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+              <div class="pb-3 border-b border-[var(--card-border)]">
+                <span class="px-2 py-0.5 rounded text-xs font-mono b-green">06 · All 9 Managers API</span>
+                <h2 class="text-lg font-bold mt-1">9 大 Manager 完整参考手册（含 <code>RecorderManager</code>）</h2>
+              </div>
+              <div class="flex flex-wrap gap-1.5" role="tablist">${pills}</div>
+              <div>${renderMgrSubBody(activeMgrSub)}</div>
+            </div>`;
+        }
+      },
+      {
+        id: "dr",
+        num: "07",
+        title: "Domain Randomization (dr) 完全手册",
+        short: "40+ dr 函数 · ranges 3 种写法 · RecomputeLevel · 无漂移自定义模板",
+        keywords: "DR Domain Randomization dr geom_friction body_mass body_com_offset encoder_bias pd_gains effort_limits requires_model_fields RecomputeLevel expand_model_fields resolve_env_ids get_default_field shared_random axes operation distribution abs add scale uniform log_uniform gaussian",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-purple">07 · Domain Randomization</span>
+              <h2 class="text-lg font-bold mt-1">Domain Randomization（<code>mjlab.envs.mdp.dr</code>）完全参考手册</h2>
+            </div>
+
+            <!-- Common Parameters -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold text-[var(--chart-1)]"><code>ranges</code> 的 3 种写法</div>
+                <p class="text-[var(--muted-foreground)]">① 标量区间 <code>(0.3, 1.2)</code>；② 按轴字典 <code>{0: (-0.02, 0.02), 2: (-0.03, 0.03)}</code>；③ 按组件正则字典 <code>{".*knee.*": (0.8, 1.2)}</code>。配合 <code>axes=[0]</code> 可只改指定轴。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold text-[var(--success)]"><code>operation</code> &amp; <code>distribution</code></div>
+                <p class="text-[var(--muted-foreground)]"><code>operation</code>：<code>"abs"</code> 覆写 / <code>"add"</code> 加偏 / <code>"scale"</code> 缩放（<strong><code>add</code> 与 <code>scale</code> 永远锚定在初始默认值 <code>get_default_field</code> 上，不会跨 reset 指数漂移！</strong>）。<code>distribution</code>：<code>"uniform"</code> / <code>"log_uniform"</code> / <code>"gaussian"</code>。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold text-[var(--warning)]"><code>shared_random=True</code></div>
+                <p class="text-[var(--muted-foreground)]">让同一个环境里匹配到的多个组件共用同一个随机样本——典型用法：四足机器人的 4 只脚底共享同一个地面摩擦系数，而不是左脚冰面、右脚砂纸！</p>
+              </div>
+            </div>
+
+            <!-- Built-in DR Catalog -->
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">1. 全部内置 <code>dr.*</code> 函数速查表（<code>src/mjlab/envs/mdp/dr/__init__.py</code>）</h3>
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th>类别</th><th>可用函数（<code>from mjlab.envs.mdp import dr</code>）</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>刚体与惯量</strong></td><td><code>dr.body_mass</code> · <code>dr.body_com_offset</code> · <code>dr.body_ipos</code> · <code>dr.body_pos</code> · <code>dr.body_quat</code> · <code>dr.pseudo_inertia</code></td></tr>
+                    <tr><td><strong>几何与接触</strong></td><td><code>dr.geom_friction</code> · <code>dr.pair_friction</code> · <code>dr.geom_pos</code> · <code>dr.geom_quat</code> · <code>dr.geom_size</code> · <code>dr.geom_rgba</code> · <code>dr.geom_matid</code></td></tr>
+                    <tr><td><strong>关节与编码器</strong></td><td><code>dr.encoder_bias</code> · <code>dr.joint_damping</code> (<code>dof_damping</code>) · <code>dr.joint_stiffness</code> (<code>jnt_stiffness</code>) · <code>dr.joint_armature</code> (<code>dof_armature</code>) · <code>dr.joint_friction</code> (<code>dof_frictionloss</code>) · <code>dr.joint_limits</code> (<code>jnt_range</code>) · <code>dr.joint_default_pos</code> · <code>dr.qpos0</code></td></tr>
+                    <tr><td><strong>执行器与肌腱</strong></td><td><code>dr.pd_gains</code> · <code>dr.effort_limits</code> · <code>dr.tendon_armature</code> · <code>dr.tendon_damping</code> · <code>dr.tendon_friction</code> · <code>dr.tendon_frictionloss</code> · <code>dr.tendon_stiffness</code></td></tr>
+                    <tr><td><strong>站点与视觉</strong></td><td><code>dr.site_pos/quat</code> · <code>dr.cam_pos/quat/fovy/intrinsic</code> · <code>dr.light_pos/dir/ambient/diffuse/specular/cutoff/attenuation/exponent</code> · <code>dr.mat_rgba/emission/specular/shininess/texid/texrepeat</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- @requires_model_fields & RecomputeLevel -->
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">2. <code>@requires_model_fields</code>、<code>RecomputeLevel</code> 与防 Bug 自定义 DR 模板</h3>
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th><code>RecomputeLevel</code></th><th>重算内容</th><th>何时使用 &amp; 性能建议</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>none</code> (0)</td><td>不重算（零开销）</td><td>修改 <code>geom_friction</code>、<code>dof_damping</code>、视觉参数等</td></tr>
+                    <tr><td><code>set_const_fixed</code> (1)</td><td>重算 <code>body_subtreemass</code></td><td>修改 <code>body_gravcomp</code> 后</td></tr>
+                    <tr><td><code>set_const_0</code> (2)</td><td>重算 <code>dof_invweight0</code>, <code>body_invweight0</code>, <code>tendon_length0/invweight0</code>, <code>actuator_acc0</code></td><td>修改 <code>dof_armature</code>、<code>body_inertia</code>、<code>body_pos/quat</code>、<code>qpos0</code> 后</td></tr>
+                    <tr><td><code>set_const</code> (3)</td><td>完整重算（最昂贵，含前向运动学+质量矩阵分解）</td><td>修改 <code>body_mass</code> 或 <code>body_ipos</code> 后！<strong>仅建议用于 <code>startup</code> 或低频 <code>reset</code></strong></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              ${codeBlock(`# ✅ 生产级自定义 DR 模板（修复 startup env_ids=None 崩溃 + 避免 reset 累乘漂移！）
+import torch
+from mjlab.envs.mdp.events import resolve_env_ids
+from mjlab.managers.event_manager import RecomputeLevel, requires_model_fields
+
+@requires_model_fields("body_mass", recompute=RecomputeLevel.set_const)
+def my_custom_mass_dr(env, env_ids, asset_cfg, scale_range=(0.8, 1.2)):
+    env_ids = resolve_env_ids(env, env_ids)  # ★ 必写！startup 传入 env_ids=None 时自动转成 0..N-1
+    robot = env.scene[asset_cfg.name]
+    body_ids = robot.indexing.body_ids[asset_cfg.body_ids]
+    # ★ 必写！从初始默认值 get_default_field 乘起，避免 mode="reset" 反复 *= 指数漂移！
+    default_mass = env.sim.get_default_field("body_mass")[body_ids]
+    factors = torch.empty((len(env_ids), len(body_ids)), device=env.device).uniform_(*scale_range)
+    env.sim.model.body_mass[env_ids[:, None], body_ids] = default_mass * factors`, "python · production custom DR template")}
+            </div>
+          </div>`
+      },
+      {
+        id: "ppo_cli",
+        num: "08",
+        title: "RSL-RL PPO · 多卡分布式与全套 CLI",
+        short: "Rollout 24×4096 · 多 GPU 扩缩 · register_mjlab_task · 完整 CLI",
+        keywords: "PPO RSL-RL OnPolicyRunner RslRlVecEnvWrapper RslRlOnPolicyRunnerCfg register_mjlab_task RolloutStorage GAE gpu-ids CUDA_VISIBLE_DEVICES video wandb resume enable-nan-guard viz-nan demo train play export-scene",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-blue">08 · RL Training, Multi-GPU &amp; CLI</span>
+              <h2 class="text-lg font-bold mt-1">RSL-RL PPO 闭环、多卡分布式训练与完整 CLI 速查</h2>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+                <div class="font-bold text-[var(--chart-1)]">阶段 A · Rollout 采样（不更新权重）</div>
+                <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)] leading-relaxed">
+                  <li>Actor 推理 <code>actions [N, A]</code> + <code>log_prob</code>，Critic 估 <code>value</code>。</li>
+                  <li>调 <code>obs_next, rew, dones, extras = wrapper.step(actions)</code>。<strong>为何不返回 action？</strong>因为 <code>actions</code> 本就是 Runner 刚刚算出来传进去的，Runner 自己直接连同 <code>(rew, dones)</code> 存入 GPU 上的 <code>RolloutStorage</code>。</li>
+                  <li>走 <code>num_steps_per_env = 24</code> 步（不等 1000 步整局结束）即凑齐 <code>4096 × 24 = 98,304</code> 样本，第 24 步用 Critic 末态价值做 bootstrap 截断。</li>
+                </ul>
+              </div>
+              <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+                <div class="font-bold text-[var(--success)]">阶段 B · Update 集中更新 &amp; Runner 配置</div>
+                <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)] leading-relaxed">
+                  <li>算 <strong>GAE</strong>（超时读 <code>extras["time_outs"]</code> 做 bootstrap）→ 切 <code>num_mini_batches = 4</code> 份 × <code>num_learning_epochs = 5</code> 轮 = <strong>20 次梯度更新</strong> → <strong>清空 RolloutStorage</strong>（On-policy 不复用旧数据）。</li>
+                  <li><code>RslRlOnPolicyRunnerCfg</code> 核心字段：<code>obs_groups</code>（把 obs 字典路由给 actor/critic）、<code>clip_actions</code>、模型架构（<code>MLPModel</code>/<code>CNNModel</code>/<code>RNNModel</code>）、<code>obs_normalization</code>、<code>upload_model</code>。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="callout-warn rounded-lg p-3.5 text-xs space-y-1.5 leading-relaxed">
+              <div class="font-bold text-[var(--warning)]">多卡分布式训练 &amp; 纯 CPU 显存避坑（<code>docs/source/training/distributed_training.rst</code> &amp; <code>faq.rst</code>）</div>
+              <ul class="list-disc pl-4 space-y-1 text-[var(--foreground)]">
+                <li><strong>启动多卡</strong>：<code>--gpu-ids "[0, 1]"</code> 或 <code>--gpu-ids all</code>（数据并行每卡独立跑 <code>num_envs</code>，每轮总经验 = <code>num_envs × num_steps_per_env × num_gpus</code>，因此通常应按卡数等比调小 <code>--agent.max-iterations</code>！）。</li>
+                <li><strong>纯 CPU 调试防占卡</strong>：Warp 初始化会默认在所有可见 GPU 上预占显存，即使传 <code>--gpu-ids None</code> 也会占卡！想彻底不碰 GPU 必须在环境变量加 <strong><code>CUDA_VISIBLE_DEVICES=""</code></strong>！</li>
+              </ul>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold">任务注册 &amp; 全套 CLI 速查表（始终用 <code>uv run</code>）</h3>
+              ${codeBlock(`# 1. 注册自定义任务（src/mjlab/tasks/.../__init__.py）
+from mjlab.tasks.registry import register_mjlab_task
+register_mjlab_task(
+    task_id="Mjlab-MyTask-MyRobot",
+    env_cfg=my_env_cfg(),
+    play_env_cfg=my_env_cfg(play=True),
+    rl_cfg=my_ppo_runner_cfg(),
+    runner_cls=MjlabOnPolicyRunner,
+)`, "python · register_mjlab_task")}
+              ${codeBlock(`# 列出任务 & 官方交互演示
+uv run list-envs
+uv run demo
+
+# 导出拼装后的完整 scene.xml + meshes（加 --zip 打包）
+uv run export-scene Mjlab-Velocity-Rough-Unitree-Go1 --output-dir /tmp/go1
+
+# 零动作 / 随机动作 / 加载权重 / 从 WandB 拉权重演示（支持 --no-terminations 关掉终止）
+uv run play Mjlab-Velocity-Rough-Unitree-Go1 --agent zero --viewer auto
+uv run play Mjlab-Velocity-Rough-Unitree-Go1 --checkpoint-file logs/.../model_1000.pt
+uv run play Mjlab-Velocity-Rough-Unitree-Go1 --wandb-run-path <entity/proj/run> --wandb-checkpoint-name model_1000.pt
+
+# 单卡 / 多卡训练 + 录视频 + NaN 守卫 + 断点续训
+uv run train Mjlab-Velocity-Rough-Unitree-Go1 --env.scene.num-envs 4096 --enable-nan-guard True
+uv run train Mjlab-Velocity-Rough-Unitree-Go1 --gpu-ids "[0, 1]" --video True --video-interval 2000 --video-length 200
+uv run train Mjlab-Velocity-Rough-Unitree-Go1 --agent.resume True --agent.load-run <run_dir>
+
+# 物理崩出 NaN 后回放崩溃前现场（★ 正确命令名是 viz-nan，不是 nan-viz！）
+uv run viz-nan <nan_dump.npz>
+
+# 代码提交门禁
+make check && make test-fast`, "bash · Verified CLI Reference (pyproject.toml)")}
+            </div>
+          </div>`
+      },
+      {
+        id: "viewers",
+        num: "09",
+        title: "Viewers 可视化与调试工具",
+        short: "NativeMujocoViewer · ViserPlayViewer · ViewerConfig · OffscreenRenderer",
+        keywords: "Viewer NativeMujocoViewer ViserPlayViewer Viser ViewerConfig OriginType DebugVisualizer OffscreenRenderer 32 hotkey 快捷键 GLB 拖拽",
+        render: () => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+            <div class="pb-3 border-b border-[var(--card-border)]">
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-purple">09 · Viewers &amp; Debugging</span>
+              <h2 class="text-lg font-bold mt-1">Viewers 可视化系统（<code>docs/source/viewers.rst</code>）</h2>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
+                <div class="font-bold text-[var(--chart-1)]">1. <code>NativeMujocoViewer</code>（<code>--viewer native</code>）</div>
+                <p class="text-[var(--muted-foreground)]">基于桌面 OpenGL 的原生 MuJoCo 窗口（本地工作站最低延迟）。</p>
+                <ul class="list-disc pl-4 space-y-1 text-[var(--foreground)]">
+                  <li><code>Space</code> 暂停/继续 · <code>Enter</code> 重置环境 · <code>R</code> 复位相机</li>
+                  <li><code>+ / -</code> 调仿真倍速 · <code>&lt; / &gt;</code> 切换查看的并行环境编号</li>
+                  <li><code>A</code> 切换相机追踪视角 · <code>P</code> 切换调试可视化</li>
+                  <li><strong>鼠标拖拽干扰</strong>：按住 Ctrl 拖拽刚体通过 <code>qfrc_applied</code> 实时推拉机器人测试抗摔！</li>
+                </ul>
+              </div>
+              <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
+                <div class="font-bold text-[var(--success)]">2. <code>ViserPlayViewer</code>（<code>--viewer viser</code>，SSH 远程首选！）</div>
+                <p class="text-[var(--muted-foreground)]">基于浏览器的 Web 3D 查看器，无显示器服务器也能通过端口转发流畅看 3D 画面。</p>
+                <ul class="list-disc pl-4 space-y-1 text-[var(--foreground)]">
+                  <li>内置侧栏面板：<strong>Controls / Rewards / Metrics / Camera Feeds / Groups</strong> 实时曲线与滑块</li>
+                  <li>支持训练过程中<strong>热切换 Checkpoint</strong> 与交互式速度指令滑块</li>
+                  <li><strong>视觉同步注意</strong>：Viser 的静态网格已烘焙成 GLB，因此运行期动态改 <code>geom_rgba</code> / <code>geom_size</code> 在 Viser 里不会实时变色变形（物理生效不受影响）</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold"><code>ViewerConfig</code>（相机追踪配置）</div>
+                <p class="text-[var(--muted-foreground)]">支持 <code>OriginType</code>：<code>WORLD</code>（固定世界点）、<code>ASSET_ROOT</code>（追踪实体根节点）、<code>ASSET_BODY</code>（追踪指定 <code>body_name</code> 如 <code>"trunk"</code>），配合 <code>distance</code> / <code>elevation</code> / <code>azimuth</code> 调机位。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                <div class="font-bold"><code>OffscreenRenderer</code>（离屏录视频）</div>
+                <p class="text-[var(--muted-foreground)]">训练加 <code>--video True</code> 时使用；支持渲染 <code>DebugVisualizer</code> 叠加层（如射线、受力箭头、幽灵参考机器人）。单次离屏同屏渲染上限为 <strong>32 个环境</strong>。</p>
+              </div>
+            </div>
+          </div>`
+      },
+      {
+        id: "qa_debug",
+        num: "10",
+        title: "深水区 Q&A 与排错速查",
+        short: "12 大核心认知盲点 + 官方 FAQ 真实踩坑清单",
+        keywords: "FAQ 报错 排错 问答 NaN 不回原位 漏检 旧值 错位 副本 索引 term-major time_out 复现性 seed joint_torques CUDA_VISIBLE_DEVICES",
+        render: () => {
+          const qas = [
+            { q: "为什么同一份代码在 GPU 上跑，还得配单核快的 CPU？", a: "GPU 只负责并行算矩阵/物理，不会自己做分支调度。每步 <code>step()</code> 的 Python 控制流、触发 CUDA Graph、写日志都在 CPU 主线程执行；单核慢会让 GPU 空等。" },
+            { q: "为什么写了 <code>robot.data.joint_pos[:] = 0</code> 没反应？", a: "<code>joint_pos</code> 内部是 <code>self.data.qpos[:, tensor_ids]</code>，PyTorch 高级索引返回<strong>副本</strong>而非视图。改物理状态必须用 <code>write_joint_state_to_sim()</code> 或 <code>set_joint_position_target()</code>。" },
+            { q: "为什么读 <code>robot.data.joint_torques</code> 直接报 <code>NotImplementedError</code>？", a: "MuJoCo 区分执行器空间和关节 DoF 空间。按需改用 <code>robot.data.actuator_force</code>（<code>[N, nu]</code>）或 <code>robot.data.qfrc_actuator</code>（<code>[N, nv]</code>）。" },
+            { q: "<code>write_root_state_to_sim</code> 和 <code>set_joint_position_target</code> 啥区别？", a: "前者是“上帝瞬移”直接覆写 <code>sim.data.qpos/qvel</code>（reset 用）；后者写进目标缓存，等 <code>scene.write_data_to_sim()</code> 经执行器算 PD/限幅/延迟后写进 <code>sim.data.ctrl</code>（正常控制用）。" },
+            { q: "刚写完 <code>qpos</code> 立刻读 <code>root_link_pose_w</code> 为啥是旧值？", a: "衍生量（<code>xpos/xquat/cvel/sensordata</code>）只在 <code>sim.forward()</code> 运行后刷新。平时 <code>step()</code> 末尾会自动调一次；仅当你必须在同一函数内“先写后读”时才手动补 <code>env.sim.forward()</code>。" },
+            { q: "在机器人 XML 里写了 <code>&lt;option&gt;</code> 为啥没生效？", a: "<code>MjSpec.attach()</code> 合并子模型时不继承子 XML 的 <code>&lt;option&gt;</code>。一律改写到 <code>SimulationCfg(mujoco=MujocoCfg(...))</code> 里。" },
+            { q: "覆写了 <code>cfg.events = {...}</code> 后机器人 reset 不回原位？", a: "整字典赋值把默认的 <code>reset_scene_to_default</code> 删掉了！修改请用 <code>cfg.events['k'] = ...</code>，或显式补回 reset 事件。" },
+            { q: "大腿/自碰撞经常漏检？", a: "<code>decimation=4</code> 时短暂碰撞会在子步间一闪而过。给非足端 <code>ContactSensorCfg</code> 配 <code>history_length=4</code> 并检查 <code>force_history</code>。" },
+            { q: "走满 20 秒反被 <code>is_terminated</code> 重罚？", a: "注册超时项漏写了 <code>time_out=True</code>，导致超时误走 <code>terminated</code> 通道而非 <code>truncated</code> 通道。" },
+            { q: "给部分环境的某些关节赋值时，<code>tensor[env_ids, joint_ids]</code> 数据错乱？", a: "PyTorch 双张量索引会按对角线配对，必须改写成广播外积 <code>tensor[env_ids[:, None], joint_ids]</code>！另在自定义 DR 里务必先 <code>resolve_env_ids(env, env_ids)</code> 并基于 <code>get_default_field()</code> 缩放！" },
+            { q: "纯 CPU 跑测试怎么还把 GPU 显存占了？为什么固定 seed 曲线仍有微差？", a: "① Warp 会预占所有可见 GPU 显存，纯 CPU 运行必须加 <code>CUDA_VISIBLE_DEVICES=\"\"</code>；② 上游 <code>mujoco_warp</code> 尚未完全保证 GPU 原子操作确定性（<code>mujoco_warp#562</code>）。" },
+            { q: "导出 ONNX 部署到真机（带历史观测）一上电就抽风？", a: "核对：① 历史展平是否为 <strong>term-major</strong> <code>[A0,A1,A2, B0,B1,B2]</code>；② 观测顺序、<code>scale</code>、默认站姿、<code>projected_gravity</code> 公式与训练配置 100% 一致。" }
+          ];
+          return `
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+              <div class="pb-3 border-b border-[var(--card-border)]">
+                <span class="px-2 py-0.5 rounded text-xs font-mono b-red">10 · Deep Q&amp;A &amp; Troubleshooting</span>
+                <h2 class="text-lg font-bold mt-1">工程师深水区 Q&amp;A 与 12 大高频排错清单</h2>
+              </div>
+              <div class="space-y-2.5">
+                ${qas.map((item, i) => `
+                  <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1.5 text-xs">
+                    <div class="flex items-start gap-2">
+                      <span class="px-1.5 py-0.5 rounded font-mono font-bold b-amber shrink-0">Q${i + 1}</span>
+                      <div class="font-bold text-[var(--foreground)] text-sm">${item.q}</div>
+                    </div>
+                    <p class="text-[var(--muted-foreground)] leading-relaxed pl-8">${item.a}</p>
+                  </div>
+                `).join("")}
+              </div>
+            </div>`;
+        }
+      }
+    ];
+
+    // =========================================================================
+    // NAVIGATION, URL HASH DEEP-LINKING & MOBILE DRAWER
+    // =========================================================================
+    let activeSectionId = "arch";
+    let mobileNavOpen = false;
+
+    function syncHash() {
+      const target = activeSectionId === "managers" ? `#managers/${activeMgrSub}` : `#${activeSectionId}`;
+      if (location.hash !== target) {
+        try { history.replaceState(null, "", target); } catch (_) { location.hash = target; }
+      }
+    }
+
+    function applyHash() {
+      const h = (location.hash || "").replace(/^#/, "");
+      if (!h) return false;
+      const parts = h.split("/");
+      const sec = SECTIONS.find(s => s.id === parts[0]);
+      if (!sec) return false;
+      if (sec.id === "managers" && parts[1] && MGR_SUBS.some(m => m.k === parts[1])) {
+        activeMgrSub = parts[1];
+      }
+      renderSection(sec.id, { fromHash: true });
+      return true;
+    }
+
+    function toggleMobileNav(force) {
+      mobileNavOpen = typeof force === "boolean" ? force : !mobileNavOpen;
+      document.getElementById("mobile-nav-list").classList.toggle("hidden", !mobileNavOpen);
+      document.getElementById("mobile-nav-caret").textContent = mobileNavOpen ? "收起目录 ▴" : "展开全部 10 章 ▾";
+    }
+
+    function switchMgrSub(k) {
+      activeMgrSub = k;
+      renderSection("managers");
+    }
+
+    function renderNavs() {
+      const desktop = document.getElementById("sidebar-nav");
+      const mobile = document.getElementById("mobile-nav-list");
+      const activeSec = SECTIONS.find(s => s.id === activeSectionId) || SECTIONS[0];
+      document.getElementById("mobile-nav-label").textContent = `当前章节：${activeSec.num} · ${activeSec.title}`;
+
+      const html = SECTIONS.map(s => {
+        const active = s.id === activeSectionId;
+        return `
+          <button type="button" ${active ? 'aria-current="page"' : ""} onclick="renderSection('${s.id}')"
+            class="w-full text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
+              active ? "nav-active" : "border-transparent hover:bg-[var(--content)] text-[var(--muted-foreground)]"
+            }">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs ${active ? "text-[var(--link)] font-bold" : "text-[var(--muted-foreground)]"}">${s.num}</span>
+              <span class="text-xs truncate ${active ? "text-[var(--foreground)]" : ""}">${esc(s.title)}</span>
+            </div>
+            <div class="text-xs text-[var(--placeholder)] truncate pl-6 mt-0.5">${esc(s.short)}</div>
+          </button>`;
+      }).join("");
+
+      desktop.innerHTML = html;
+      mobile.innerHTML = html;
+    }
+
+    function renderSection(id, opts = {}) {
+      activeSectionId = id;
+      CODE_STORE.length = 0;
+      renderNavs();
+      toggleMobileNav(false);
+      if (!opts.fromHash) syncHash();
+
+      const sec = SECTIONS.find(s => s.id === id) || SECTIONS[0];
+      const idx = SECTIONS.findIndex(s => s.id === sec.id);
+      const prevBtn = idx > 0
+        ? `<button type="button" onclick="renderSection('${SECTIONS[idx - 1].id}')" class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] cursor-pointer">← ${SECTIONS[idx - 1].num} ${esc(SECTIONS[idx - 1].title)}</button>`
+        : `<span></span>`;
+      const nextBtn = idx < SECTIONS.length - 1
+        ? `<button type="button" onclick="renderSection('${SECTIONS[idx + 1].id}')" class="px-3 py-1.5 rounded-lg text-xs bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">${SECTIONS[idx + 1].num} ${esc(SECTIONS[idx + 1].title)} →</button>`
+        : `<span></span>`;
+
+      const mainEl = document.getElementById("main-content");
+      mainEl.innerHTML = `
+        ${sec.render()}
+        <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">${prevBtn}${nextBtn}</div>`;
+
+      if (!opts.skipScroll) {
+        if (window.innerWidth < 1024) {
+          mainEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+    }
+
+    // =========================================================================
+    // MULTI-WORD TOKENIZED SEARCH WITH SUB-TAB INDEXING & SAFE HIGHLIGHTING
+    // =========================================================================
+    const SEARCH_INDEX = [];
+    (function buildSearchIndex() {
+      const tmp = document.createElement("div");
+      SECTIONS.forEach(s => {
+        if (s.id === "managers") {
+          MGR_SUBS.forEach(sub => {
+            tmp.innerHTML = renderMgrSubBody(sub.k);
+            const txt = (s.title + " " + sub.label + " " + s.keywords + " " + (tmp.textContent || "")).replace(/\s+/g, " ");
+            SEARCH_INDEX.push({ id: "managers", sub: sub.k, num: sub.num, title: `9 大 Manager · ${sub.label}`, text: txt });
+          });
+        } else {
+          tmp.innerHTML = s.render();
+          const txt = (s.title + " " + s.short + " " + s.keywords + " " + (tmp.textContent || "")).replace(/\s+/g, " ");
+          SEARCH_INDEX.push({ id: s.id, sub: null, num: s.num, title: s.title, text: txt });
+        }
+      });
+      CODE_STORE.length = 0;
+    })();
+
+    let currentHits = [];
+    let selectedHitIdx = 0;
+
+    // Safe segment-by-segment HTML highlighting (never corrupts &lt;/&gt;/&amp; entities!)
+    function highlightSafe(rawText, tokens) {
+      if (!tokens.length) return esc(rawText);
+      const pattern = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+      const re = new RegExp(pattern, "ig");
+      let out = "";
+      let last = 0;
+      let m;
+      while ((m = re.exec(rawText)) !== null) {
+        if (m.index > last) out += esc(rawText.slice(last, m.index));
+        out += `<mark class="hl">${esc(m[0])}</mark>`;
+        last = m.index + m[0].length;
+        if (m[0].length === 0) break;
+      }
+      if (last < rawText.length) out += esc(rawText.slice(last));
+      return out;
+    }
+
+    function renderSearchHits() {
+      const list = document.getElementById("search-results-list");
+      if (currentHits.length === 0) {
+        list.innerHTML = `<div class="col-span-full text-xs text-[var(--muted-foreground)] py-6 text-center">没有找到匹配内容，试试更短或空格分隔的关键词（如 <code>contact history</code> / <code>viz-nan</code> / <code>recorder</code>）。</div>`;
+        return;
+      }
+      list.innerHTML = currentHits.map((h, i) => `
+        <div onclick="jumpFromSearch(${i})" class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer space-y-1.5 ${i === selectedHitIdx ? "search-hit-active" : ""}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-[var(--foreground)]"><span class="font-mono text-[var(--link)] mr-1.5">${esc(h.num)}</span>${esc(h.title)}</span>
+            <span class="text-xs text-[var(--link)] shrink-0">打开 →</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${h.snippetHtml}</p>
+        </div>`).join("");
+    }
+
+    function onGlobalSearch() {
+      const q = (document.getElementById("global-search").value || "").trim();
+      const clearBtn = document.getElementById("clear-search-btn");
+      const panel = document.getElementById("search-results-panel");
+      const shell = document.getElementById("doc-shell");
+      const mobWrap = document.getElementById("mobile-nav-wrap");
+
+      clearBtn.classList.toggle("hidden", !q);
+      if (!q) {
+        panel.classList.add("hidden");
+        shell.classList.remove("hidden");
+        mobWrap.classList.remove("hidden");
+        currentHits = [];
+        return;
+      }
+
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const tokensLower = tokens.map(t => t.toLowerCase());
+      currentHits = [];
+      selectedHitIdx = 0;
+
+      SEARCH_INDEX.forEach(item => {
+        const lower = item.text.toLowerCase();
+        // Multi-word AND matching
+        const positions = tokensLower.map(t => lower.indexOf(t));
+        if (positions.every(p => p !== -1)) {
+          const firstPos = Math.min(...positions);
+          const start = Math.max(0, firstPos - 55);
+          const end = Math.min(item.text.length, firstPos + 130);
+          const rawSnippet = (start > 0 ? "…" : "") + item.text.slice(start, end) + (end < item.text.length ? "…" : "");
+          currentHits.push({ ...item, snippetHtml: highlightSafe(rawSnippet, tokens) });
+        }
+      });
+
+      panel.classList.remove("hidden");
+      shell.classList.add("hidden");
+      mobWrap.classList.add("hidden");
+      document.getElementById("search-summary").textContent = `检索 “${q}”：命中 ${currentHits.length} 个条目`;
+      renderSearchHits();
+    }
+
+    function jumpFromSearch(hitIdx) {
+      const hit = currentHits[hitIdx];
+      if (!hit) return;
+      if (hit.sub) activeMgrSub = hit.sub;
+      clearSearch();
+      renderSection(hit.id);
+    }
+
+    function clearSearch() {
+      const input = document.getElementById("global-search");
+      input.value = "";
+      input.blur();
+      document.getElementById("clear-search-btn").classList.add("hidden");
+      document.getElementById("search-results-panel").classList.add("hidden");
+      document.getElementById("doc-shell").classList.remove("hidden");
+      document.getElementById("mobile-nav-wrap").classList.remove("hidden");
+      currentHits = [];
+    }
+
+    // Keyboard shortcuts: "/" focus search, ArrowUp/Down/Enter in search results, Esc exit
+    document.addEventListener("keydown", (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      const isEditable = tag === "INPUT" || tag === "TEXTAREA" || (document.activeElement && document.activeElement.isContentEditable);
+
+      if (e.key === "/" && !isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        document.getElementById("global-search").focus();
+        return;
+      }
+      if (e.key === "Escape") {
+        clearSearch();
+        return;
+      }
+      if (currentHits.length > 0 && !document.getElementById("search-results-panel").classList.contains("hidden")) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          selectedHitIdx = (selectedHitIdx + 1) % currentHits.length;
+          renderSearchHits();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          selectedHitIdx = (selectedHitIdx - 1 + currentHits.length) % currentHits.length;
+          renderSearchHits();
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          jumpFromSearch(selectedHitIdx);
+        }
+      }
+    });
+
+    window.addEventListener("hashchange", () => applyHash());
+
+    // Init
+    if (!applyHash()) renderSection("arch", { skipScroll: true });
+  </script>
+</body>
+</html>

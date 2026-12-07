@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>从第一性原理出发：假如你从零设计 mjlab</title>
+  <script>
+    // Auto-apply dark theme tokens ONLY when opened standalone outside Antigravity
+    // (preserves host-injected theme variables untouched inside Antigravity side pane).
+    (function () {
+      function applyStandaloneTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        if (cs.getPropertyValue("--background").trim()) return;
+        var tokens = {
+          "--background": "#0b0e14",
+          "--card": "#131720",
+          "--content": "#181d28",
+          "--sidebar": "#10141c",
+          "--border": "#263042",
+          "--card-border": "#222b3a",
+          "--foreground": "#e6edf3",
+          "--muted-foreground": "#94a3b8",
+          "--placeholder": "#64748b",
+          "--code-foreground": "#93c5fd",
+          "--primary": "#2563eb",
+          "--primary-foreground": "#ffffff",
+          "--secondary": "#1e293b",
+          "--secondary-foreground": "#e2e8f0",
+          "--accent": "#1e2636",
+          "--link": "#60a5fa",
+          "--success": "#22c55e",
+          "--warning": "#f59e0b",
+          "--error": "#ef4444",
+          "--chart-1": "#3b82f6",
+          "--chart-2": "#10b981",
+          "--chart-3": "#f59e0b",
+          "--chart-4": "#a855f7",
+          "--chart-5": "#ec4899",
+          "--chart-6": "#06b6d4"
+        };
+        var root = document.documentElement.style;
+        for (var k in tokens) root.setProperty(k, tokens[k]);
+        root.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        root.fontSize = "14px";
+        root.colorScheme = "dark";
+      }
+      if (window.parent === window) {
+        applyStandaloneTheme();
+      } else {
+        document.addEventListener("DOMContentLoaded", applyStandaloneTheme);
+      }
+    })();
+  </script>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .tab-active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .pill-goal {
+      background-color: color-mix(in srgb, var(--chart-1) 16%, transparent);
+      color: var(--chart-1);
+      border: 1px solid color-mix(in srgb, var(--chart-1) 40%, transparent);
+    }
+    .pill-wall {
+      background-color: color-mix(in srgb, var(--error) 16%, transparent);
+      color: var(--error);
+      border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+    }
+    .pill-aha {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent);
+    }
+    .pill-real {
+      background-color: color-mix(in srgb, var(--success) 16%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
+    }
+    .term-chip {
+      background-color: color-mix(in srgb, var(--chart-4) 14%, var(--content));
+      color: var(--code-foreground);
+      border: 1px solid color-mix(in srgb, var(--chart-4) 40%, transparent);
+      transition: background-color 140ms ease, transform 140ms ease;
+    }
+    .term-chip:hover {
+      background-color: color-mix(in srgb, var(--chart-4) 26%, var(--content));
+      transform: translateY(-1px);
+    }
+    .chap-btn {
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .chap-active {
+      background-color: color-mix(in srgb, var(--primary) 18%, var(--content));
+      border-color: var(--primary) !important;
+    }
+    .aha-box {
+      border-left: 3px solid var(--warning);
+      background-color: color-mix(in srgb, var(--warning) 7%, var(--content));
+    }
+    .wall-box {
+      border-left: 3px solid var(--error);
+      background-color: color-mix(in srgb, var(--error) 6%, var(--content));
+    }
+    .real-box {
+      border-left: 3px solid var(--success);
+      background-color: color-mix(in srgb, var(--success) 6%, var(--content));
+    }
+    .goal-box {
+      border-left: 3px solid var(--chart-1);
+      background-color: color-mix(in srgb, var(--chart-1) 6%, var(--content));
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+
+    <!-- Top Hero Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+        <div class="space-y-1.5 max-w-3xl">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">第一性原理路线</span>
+            <span class="px-2 py-0.5 rounded-md text-xs font-medium pill-aha">站在 mjlab 设计者视角</span>
+          </div>
+          <h1 class="text-xl font-bold tracking-tight text-[var(--foreground)]">假如你从零发明一套机器人训练系统：10 步推演 mjlab 的诞生</h1>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            不背源码、不堆黑话。我们把自己当成机器人训练框架的奠基者，从“我想在电脑里教一台机器狗走路”出发——每走一步，看清<strong>撞上了什么现实的墙</strong>、为了破局<strong>发明了什么闪光思想</strong>、以及它最终长成了 <code class="font-mono text-[var(--code-foreground)]">mjlab</code> 里的哪个模块。遇到紫色名词胶囊，随时点开看大白话解释！
+          </p>
+        </div>
+
+        <!-- Mode Tabs -->
+        <nav class="flex items-center gap-2 flex-wrap shrink-0">
+          <button id="mode-btn-story" onclick="switchMode('story')" class="tab-active px-3.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] cursor-pointer">
+            1. 十站推演精讲
+          </button>
+          <button id="mode-btn-map" onclick="switchMode('map')" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+            2. 全景演进地图
+          </button>
+          <button id="mode-btn-glossary" onclick="switchMode('glossary')" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+            3. 新手名词小词典
+          </button>
+        </nav>
+      </div>
+
+      <!-- Reading Progress Bar -->
+      <div class="flex items-center gap-3 pt-2 border-t border-[var(--card-border)]">
+        <span class="text-xs text-[var(--muted-foreground)] shrink-0">学习进度</span>
+        <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--card-border)]">
+          <div id="progress-bar" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 10%"></div>
+        </div>
+        <span id="progress-text" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">1 / 10 站</span>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- MODE 1: 10-CHAPTER FIRST-PRINCIPLES STORY                           -->
+    <!-- =================================================================== -->
+    <section id="mode-story" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Sidebar: 10-Station Roadmap -->
+      <aside class="lg:col-span-4 xl:col-span-3 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between px-1 pb-1.5 border-b border-[var(--card-border)]">
+          <span class="text-xs font-bold text-[var(--foreground)]">设计演进路线图</span>
+          <span class="text-xs text-[var(--muted-foreground)]">← / → 切站</span>
+        </div>
+        <div id="chapter-list" class="space-y-1.5"></div>
+      </aside>
+
+      <!-- Right Main Content: Deep First-Principles Walkthrough -->
+      <main class="lg:col-span-8 xl:col-span-9 space-y-4">
+        <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+
+          <!-- Chapter Header -->
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[var(--card-border)]">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="chap-num-badge" class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]"></span>
+                <span id="chap-stage-badge" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]"></span>
+              </div>
+              <h2 id="chap-title" class="text-lg font-bold text-[var(--foreground)] pt-1"></h2>
+              <p id="chap-subtitle" class="text-xs text-[var(--muted-foreground)]"></p>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="prevChapter()" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)] cursor-pointer">← 上一站</button>
+              <button onclick="nextChapter()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">下一站 →</button>
+            </div>
+          </div>
+
+          <!-- 4 First-Principles Narrative Blocks -->
+          <div class="space-y-4">
+            <!-- 1. Goal -->
+            <div class="goal-box rounded-lg p-4 space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-bold pill-goal">第一步 · 原始目标</span>
+                <span class="text-xs font-semibold text-[var(--foreground)]">我现在到底想干成什么事？</span>
+              </div>
+              <div id="chap-goal" class="text-sm text-[var(--foreground)] leading-relaxed space-y-2"></div>
+            </div>
+
+            <!-- 2. The Wall -->
+            <div class="wall-box rounded-lg p-4 space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-bold pill-wall">第二步 · 现实撞墙</span>
+                <span class="text-xs font-semibold text-[var(--foreground)]">按最直觉的办法做，会卡在哪个死胡同？</span>
+              </div>
+              <div id="chap-wall" class="text-sm text-[var(--foreground)] leading-relaxed space-y-2"></div>
+            </div>
+
+            <!-- 3. The Aha! Idea -->
+            <div class="aha-box rounded-lg p-4 space-y-2.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-bold pill-aha">第三步 · 闪光思想</span>
+                <span class="text-xs font-semibold text-[var(--foreground)]">设计者怎么破局？（本节最值得记住的灵魂）</span>
+              </div>
+              <div id="chap-aha" class="text-sm text-[var(--foreground)] leading-relaxed space-y-2.5"></div>
+            </div>
+
+            <!-- Interactive Micro-Lab Slot (shown on key chapters) -->
+            <div id="chap-lab" class="hidden rounded-xl border border-[var(--border)] bg-[var(--content)] p-4 space-y-3"></div>
+
+            <!-- 4. Concrete Mapping in mjlab -->
+            <div class="real-box rounded-lg p-4 space-y-2.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-bold pill-real">第四步 · 落到 mjlab 里</span>
+                <span class="text-xs font-semibold text-[var(--foreground)]">这个思想在代码里具体长成什么样？</span>
+              </div>
+              <div id="chap-real" class="text-sm text-[var(--foreground)] leading-relaxed space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- Key Terms Drawer for this Chapter -->
+          <div class="pt-3 border-t border-[var(--card-border)] space-y-2.5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span class="text-xs font-bold text-[var(--foreground)]">本节涉及的新手名词（点击卡片查看大白话解释）</span>
+              <span class="text-xs text-[var(--muted-foreground)]">也可在顶部“新手名词小词典”统一检索</span>
+            </div>
+            <div id="chap-terms" class="flex flex-wrap gap-2"></div>
+            <div id="inline-term-box" class="hidden p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span id="inline-term-title" class="text-sm font-bold font-mono text-[var(--code-foreground)]"></span>
+                <button onclick="closeInlineTerm()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">收起 ✕</button>
+              </div>
+              <p id="inline-term-plain" class="text-xs text-[var(--foreground)] leading-relaxed"></p>
+              <p id="inline-term-analogy" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- Next Chapter Hook -->
+          <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="space-y-0.5">
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">下一步悬念</span>
+              <p id="chap-bridge" class="text-xs font-medium text-[var(--foreground)]"></p>
+            </div>
+            <button id="bottom-next-btn" onclick="nextChapter()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0 cursor-pointer">
+              继续下一站 →
+            </button>
+          </div>
+        </article>
+      </main>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MODE 2: BIRD'S-EYE EVOLUTION MAP                                    -->
+    <!-- =================================================================== -->
+    <section id="mode-map" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+        <h2 class="text-base font-bold">全景演进地图：一条链条看懂整个 mjlab 的因果逻辑</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          从左上到右下，每一步都是被前一步的现实瓶颈“逼”出来的。点击任意一张卡片，可以直接跳回那一站看详细推演！
+        </p>
+      </div>
+      <div id="evolution-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MODE 3: SEARCHABLE BEGINNER GLOSSARY                                -->
+    <!-- =================================================================== -->
+    <section id="mode-glossary" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold">新手名词小词典（大白话 + 真实类比）</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">收录你在读 mjlab 文档和论文时最容易卡壳的 20 个核心术语</p>
+        </div>
+        <input id="glossary-search" type="text" oninput="renderGlossary()" placeholder="搜索名词，如 MJCF / CUDA / qpos / PPO..."
+          class="w-full sm:w-72 px-3 py-2 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+      </div>
+      <div id="glossary-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // BEGINNER GLOSSARY (Plain language + analogy + mjlab mapping)
+    // =========================================================================
+    const GLOSSARY = {
+      "MJCF": {
+        name: "MJCF (MuJoCo XML)",
+        tag: "第 1 站 · 建模",
+        plain: "MuJoCo 专用的 XML 文本文件，用来描述机器人的骨架（连杆、质量、惯量、碰撞外形）、关节转轴、电机和地形。",
+        analogy: "类比：就像宜家家具的纸质图纸，写清楚了每一块木板长宽高、多重、螺丝拧在哪里，但图纸本身不会动。"
+      },
+      "MjSpec": {
+        name: "MjSpec (可编程设计草稿)",
+        tag: "第 1 站 · 建模",
+        plain: "MuJoCo 提供的内存中“可编辑蓝图对象”。加载 XML 后，你可以在 Python 里动态给它添地形、换电机、改碰撞规则，最后再一次性编译。",
+        analogy: "类比：相当于 CAD 软件里还没导出的草稿文件，你可以随时用代码复制粘贴零件，不用拿记事本手改 XML。"
+      },
+      "MjModel / MjData": {
+        name: "MjModel vs MjData",
+        tag: "第 2 站 · 编译",
+        plain: "物理引擎把世界严格劈成两半：MjModel 存不变的物理常数（质量、摩擦、关节限位）；MjData 存每毫秒都在变的瞬时状态（位置、速度、受力）。",
+        analogy: "类比：下象棋时，MjModel 是“棋盘大小和马走日规则”，MjData 是“此刻每个棋子停在哪个格子”。"
+      },
+      "qpos / qvel": {
+        name: "qpos / qvel (广义坐标与速度)",
+        tag: "第 2 站 · 物理状态",
+        plain: "描述整个物理世界状态的“最小完备数字串”。对一台 12 关节四足狗，qpos = 机身位置(3) + 机身四元数姿态(4) + 12个关节角 = 19 个数；qvel 是对应的速度。",
+        analogy: "类比：只要告诉我这 19 个位置数字和 18 个速度数字，就能在宇宙里分毫不差地复原机器狗这一微秒的动作！"
+      },
+      "MuJoCo Warp": {
+        name: "MuJoCo Warp (GPU 并行物理引擎)",
+        tag: "第 3 站 · 并行加速",
+        plain: "基于 NVIDIA Warp 框架把 MuJoCo 重写到 GPU 上运行的版本。它让一份 MjData 多出一个“平行宇宙维度 N”，一块显卡同时算几千台机器人。",
+        analogy: "类比：CPU 像 1 位数学教授挨个算 4096 道题；GPU + Warp 像 4096 名小学生在同一声哨响下同时算完所有题。"
+      },
+      "CUDA Graph": {
+        name: "CUDA Graph (GPU 计算图录像带)",
+        tag: "第 3 站 · 并行加速",
+        plain: "把一次物理步要执行的几十个 GPU 小任务（碰撞检测、约束求解、积分）提前录制成一张图。运行时 CPU 只需发 1 条指令就能整套回放。",
+        analogy: "类比：厨师炒菜时，不用每放一勺盐都问老板一次；把整套菜谱录成自动炒菜机宏指令，一键执行，省去 90% 沟通延迟。"
+      },
+      "TorchArray": {
+        name: "TorchArray (零拷贝显存桥梁)",
+        tag: "第 4 站 · 内存架构",
+        plain: "mjlab 的精巧代理类：把 Warp 在 GPU 上申请的显存，零拷贝地包装成 PyTorch Tensor。上层写 PyTorch 代码读/改它，直接作用在物理引擎显存本体上。",
+        analogy: "类比：物理引擎和神经网络共用同一块白板，一个用左手写、一个用右手读，再也不需要拿手机拍照传微信来回拷贝。"
+      },
+      "EntityData": {
+        name: "EntityData (实体语义数据视图)",
+        tag: "第 4 站 · 内存架构",
+        plain: "每个机器人/物体专属的数据门面。内部缓存了该机器人在全局大数组里的索引切片，对外提供 robot.data.joint_pos、projected_gravity_b 等人话属性。",
+        analogy: "类比：Excel 总表有 500 列，EntityData 就是帮你建好的“只看机器狗 A 的快捷筛选视图”。"
+      },
+      "Decimation": {
+        name: "Decimation (物理子步抽取倍数)",
+        tag: "第 5 站 · 时间架构",
+        plain: "神经网络每做 1 次决策，物理引擎连续细算多少步。例如物理 200Hz (0.005s)，decimation=4，则策略频率 = 50Hz (0.02s)。",
+        analogy: "类比：你开车每秒微调方向盘 50 次（大脑），但轮胎和地面的物理摩擦每 1/200 秒都在连续作用（物理世界）。"
+      },
+      "sim.forward()": {
+        name: "sim.forward() (前向运动学刷新)",
+        tag: "第 5 站 · 时间架构",
+        plain: "根据最新的关节角 qpos 和速度 qvel，重新推算出每个零件在世界坐标系里的 3D 位置(xpos)、朝向(xquat)和速度(cvel)。",
+        analogy: "类比：改完表格里的原始输入单元格后，按一下“重算公式”，所有依赖它的汇总列才会刷新成最新值。"
+      },
+      "MDP": {
+        name: "MDP (马尔可夫决策过程)",
+        tag: "第 6 站 · RL 抽象",
+        plain: "强化学习的数学骨架，由 4 个核心元素循环构成：观察状态(Observation) → 输出动作(Action) → 获得打分(Reward) → 判断是否结束(Termination)。",
+        analogy: "类比：就像打超级玛丽：眼睛看屏幕(Obs) → 手按跳跃(Action) → 吃金币加分(Reward) → 掉坑里重开(Termination)。"
+      },
+      "Manager 架构": {
+        name: "Manager-Based 架构 (8 大管家)",
+        tag: "第 6 站 · RL 抽象",
+        plain: "mjlab 把 MDP 拆成 8 个独立管家（观测、动作、奖励、终止、事件、指令、课程、指标），全部装在一个扁平 dataclass (ManagerBasedRlEnvCfg) 里插拔配置。",
+        analogy: "类比：把一个 2000 行的混乱厨房，改造成切菜、炒菜、摆盘、质检 8 个标准化岗位，换一道菜只需换某几个岗位的配料单。"
+      },
+      "Asymmetric Actor-Critic": {
+        name: "非对称 Actor-Critic (上帝视角陪练)",
+        tag: "第 7 站 · Sim2Real",
+        plain: "Actor（策略网络，要部署到真机）只看真机能测到的脏数据（带噪声/延迟）；Critic（价值网络，只在仿真训练用）能看无噪声+地形高度图等特权信息。",
+        analogy: "类比：教练戴着透视眼镜指导蒙眼拳击手——教练指点得越准，拳击手练得越快；正式上台比赛时教练退场，拳击手凭真本事打。"
+      },
+      "Term-major": {
+        name: "Term-major (按项优先历史拼接)",
+        tag: "第 7 站 · Sim2Real",
+        plain: "把多帧历史观测拍平喂给 MLP 时，mjlab 先把 A 项的 3 帧拼完再拼 B 项的 3 帧：[A0,A1,A2, B0,B1,B2]，而不是按帧交替 [A0,B0, A1,B1, A2,B2]。",
+        analogy: "类比：整理 3 天的日记和账单时，mjlab 是“先把 3 天日记放一起，再把 3 天账单放一起”；部署到真机时顺序必须一模一样！"
+      },
+      "Encoder Bias": {
+        name: "Encoder Bias (编码器零偏闭环)",
+        tag: "第 7 站 · Sim2Real",
+        plain: "真机关节装配总有几度标定误差。仿真里读关节角加 +bias，发位置目标减 -bias，精确复现电机 PD 环路也用歪编码器导致腿真的站瘸的物理后果。",
+        analogy: "类比：体重秤空载就显示 +5 斤，而且自动灌装机就盯着这个歪秤灌水——结果不仅显示偏了，实际灌进去的水也真的少了 5 斤！"
+      },
+      "Domain Randomization": {
+        name: "Domain Randomization (域随机化 / DR)",
+        tag: "第 8 站 · 泛化训练",
+        plain: "故意把 4096 个平行宇宙的物理参数随机改得五花八门（不同摩擦、不同机身重量、不同推力），逼策略学会一套“通吃所有情况”的稳健本领。",
+        analogy: "类比：想让运动员在未知场地发挥稳定，训练时就让他轮流在水泥地、冰面、泥地、背着沙袋练，真上场自然稳如泰山。"
+      },
+      "RSI": {
+        name: "RSI (参考状态初始化)",
+        tag: "第 8 站 · 泛化训练",
+        plain: "Reference State Initialization。教机器人模仿长动作（如后空翻）时，每次重置随机抽动捕片段中间某一帧开局，避免永远卡在前 0.5 秒摔死。",
+        analogy: "类比：练高难度钢琴曲时，不是每次弹错都从头第一小节重来，而是把最难的副歌高潮拆出来单独反复练，再拼在一起。"
+      },
+      "Value Bootstrapping": {
+        name: "Value Bootstrapping (截断价值自举)",
+        tag: "第 9 站 · 终止判定",
+        plain: "当回合是因为“20秒时间到了”(truncated) 被叫停而非摔死(terminated)时，算法用 Critic 估算“如果继续走下去后面还能拿多少分”，防止学歪。",
+        analogy: "类比：考试时间到了收卷，不代表你后面不会做；如果按“后面全得 0 分”算成绩就冤枉了，合理做法是按你平时水平估算剩余得分。"
+      },
+      "PPO / Rollout / GAE": {
+        name: "PPO / RolloutStorage / GAE",
+        tag: "第 10 站 · RL 训练",
+        plain: "RolloutStorage 存一批并行采样的轨迹（如 4096宇宙×24步）；GAE 算出每个动作比预期好多少；PPO 稳健地微调神经网络权重，防止一步改崩。",
+        analogy: "类比：先打 24 回合实战录成复盘录像(Rollout) → 教练标出哪几招超常发挥(GAE) → 温和调整肌肉记忆(PPO)，如此循环几千轮！"
+      },
+      "Sim2Real": {
+        name: "Sim2Real (仿真到真机迁移)",
+        tag: "第 10 站 · 真机部署",
+        plain: "将在仿真环境里练好的 Actor 神经网络直接导出部署到现实物理机器人上运行，尽量做到“零微调就能稳健走路”。",
+        analogy: "类比：飞行员在全动模拟舱里飞完几千小时极端天气，第一次坐进真飞机驾驶舱就能平稳起降。"
+      }
+    };
+
+    // =========================================================================
+    // 10-CHAPTER FIRST-PRINCIPLES FOUNDER'S JOURNEY
+    // =========================================================================
+    const CHAPTERS = [
+      {
+        num: "第 1 站",
+        stage: "造世界 · 蓝图描述",
+        short: "造机器人与世界 (MJCF & MjSpec)",
+        title: "一切的起点：怎么把“一台机器人 + 一个世界”描述给电脑？",
+        subtitle: "从现实世界的机器狗，到电脑能读懂的物理蓝图",
+        goal: `
+          <p>假设今天你买了一台四足机器狗（或人形机器人），想用强化学习教它走路、爬楼梯、抗踹。</p>
+          <p>如果在真机上直接练：摔一次修电机要花几万块，而且现实时间是 1 倍速，摔 10 万次得练好几年。所以第一性原理告诉我们：<strong>必须先在电脑里造一个“数字平行世界”</strong>——里面有一台一模一样的机器人，还有地板、斜坡、台阶。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1：</strong>电脑看不懂照片，也不懂“大腿、膝盖、橡胶脚垫”这些词。你必须用极其精确的物理语言告诉它：每个零件多重、重心在哪、哪个关节绕哪根轴转、能转多少度、脚底摩擦力多大。</p>
+          <p><strong>撞墙点 2（工程痛点）：</strong>传统 MuJoCo 用纯文本 <strong>MJCF (XML)</strong> 文件来描述整个世界。听起来不错，但一旦做科研你就崩溃了——今天想让机器狗走平地，明天想加随机台阶，后天想在背上绑个 2kg 沙袋，难道每次都要手动复制修改几十份 XML 文件吗？</p>
+        `,
+        aha: `
+          <p><strong>闪光思想：“XML 做骨架 + Python 代码做动态拼装台（MjSpec）”！</strong></p>
+          <p>你不需要去改原始机器人的 XML 文件！<code>mjlab</code> 借助 MuJoCo 的 <strong>MjSpec</strong>（内存里的可编辑设计稿），让你像搭乐高一样用 Python 组装场景：</p>
+          <ul class="list-disc pl-5 space-y-1 text-xs text-[var(--foreground)]">
+            <li>先用 <code>MjSpec.from_file()</code> 把干净的机器人 XML 骨架读进来；</li>
+            <li>再用 Python dataclass 往上面“贴补丁”：替换成更真实的电机模型（Actuator）、改碰撞规则、挂上 IMU/雷达传感器、拼上程序生成的崎岖地形（Terrain）；</li>
+            <li>所有 <strong>Entity（实体：机器人、被抓物体、地形）</strong> 都在内存里自动拼成一张完整的世界总蓝图！</li>
+          </ul>
+        `,
+        real: `
+          <p>在 <code>mjlab</code> 里，这一整套“拼蓝图”的逻辑由 <strong>SceneCfg / Scene</strong>（<code>scene.py</code>）和 <strong>EntityCfg / Entity</strong>（<code>entity.py</code>）完成。你只需在配置里声明“我要 1 个地形 + 1 台机器狗 + 2 个传感器”，剩下的 XML 拼接全部自动搞定。</p>
+        `,
+        terms: ["MJCF", "MjSpec"],
+        bridge: "蓝图拼好了，但它还只是“设计草稿”——电脑怎么把它变成每秒能算几万次牛顿力学的机器格式？"
+      },
+      {
+        num: "第 2 站",
+        stage: "编译世界 · 动静分离",
+        short: "编译成物理引擎语言 (Model & Data)",
+        title: "从图纸到物理宇宙：为什么要把世界狠心劈成 Model 和 Data？",
+        subtitle: "把人类能读的 XML 编译成硬件能飞速计算的连续数字数组",
+        goal: `
+          <p>现在你手里有了完整的世界蓝图（<code>MjSpec</code>）。下一步，我们要让物理引擎按牛顿第二定律（F = ma）和接触碰撞方程，每 5 毫秒算一次“机器人往哪动、脚踩地反作用力多大”。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点：</strong>计算机 CPU/GPU 讨厌字符串和树状文本（XML），它们只擅长对<strong>连续紧凑的数字数组</strong>做高速矩阵乘法。如果一边仿真一边查 XML 标签，速度会慢一万倍！</p>
+          <p>更进一步想：机器人的“大腿重 1.5kg”和“此刻膝盖弯了 37 度”是完全不同性质的数据——前者通常不变，后者每毫秒都在剧烈变化。如果混在一起存储，后面想同时开几千个平行宇宙时就会灾难性地浪费内存！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想：编译（Compile）+ 彻底的“动静分离”！</strong></p>
+          <p>MuJoCo 把蓝图一次性“编译”成两个极其干净的纯数字结构体：</p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong><code>MjModel</code>（静态物理法则，死数据）</strong>：世界里不变的常数——零件质量、摩擦系数、关节限位、连杆尺寸。</li>
+            <li><strong><code>MjData</code>（瞬时物理状态，活数据）</strong>：世界这一微秒的快照——最核心的就是 <strong><code>qpos</code>（所有位置）</strong>、<strong><code>qvel</code>（所有速度）</strong>、<strong><code>ctrl</code>（电机输入）</strong>，以及由此推算出来的 3D 坐标 <code>xpos/xquat</code> 和传感器读数 <code>sensordata</code>。</li>
+          </ul>
+          <p class="text-xs text-[var(--muted-foreground)]">这一步“动静分离”是后来能把 4096 个宇宙塞进一张显卡的<strong>最根本前提</strong>：4096 个世界可以共享同一份 <code>Model</code>，只需要各自存一份小小的 <code>Data</code>！</p>
+        `,
+        lab: "model_data",
+        real: `
+          <p>在 <code>mjlab</code> 启动时，<code>Scene</code> 先在 CPU 上调用 <code>spec.compile()</code> 生成标准 <code>mujoco.MjModel</code>，确认无误后马上交给下一站的 GPU 仿真器 <code>Simulation</code>。</p>
+        `,
+        terms: ["MjModel / MjData", "qpos / qvel"],
+        bridge: "1 台机器人在 CPU 上跑起来了——但强化学习需要几千万步试错，跑 1 台要练好几天，怎么办？"
+      },
+      {
+        num: "第 3 站",
+        stage: "算力革命 · GPU 并行",
+        short: "显卡上的 4096 个平行宇宙 (Warp & CUDA Graph)",
+        title: "算力破局：怎么在一张显卡上同时跑 4096 台机器狗？",
+        subtitle: "MuJoCo Warp 向量化 + CUDA Graph 录像带加速",
+        goal: `
+          <p>强化学习靠的是“海量试错”。如果我能在一张消费级/数据中心 GPU 上，<strong>同时运行 4096 台互不干扰的机器狗</strong>，每秒就能收集几十万步经验，原本要训 3 天的走路策略，10 分钟就能站起来走得飞快！</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1（CPU 算不动）：</strong>传统 MuJoCo 跑在 CPU 上，哪怕开 64 个线程也就同时跑 64 台，远远喂不饱神经网络。</p>
+          <p><strong>撞墙点 2（Python 派活太慢！）：</strong>就算你把物理引擎搬到了 GPU 上，也会踩进一个隐蔽大坑——<strong>Kernel Launch Overhead（派活延迟）</strong>！每推进 1 个物理步，引擎内部要做几十个小计算（算运动学、找碰撞点、解接触力、积分……）。如果每做一步都要 Python 在 CPU 上喊一嗓子发给 GPU，GPU 算完只要 5 微秒，光等 Python 喊话就要等 50 微秒，显卡 90% 的时间都在干等！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想（双剑合璧）：MuJoCo Warp + CUDA Graph！</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong>第一剑：MuJoCo Warp（给 Data 加上第 0 维 <code>N = 4096</code>）</strong>：把 4096 个平行世界的 <code>qpos</code> 摞成一张 <code>[4096, 19]</code> 的大矩阵放进 GPU 显存，几千个 CUDA 核心同一时刻齐步计算所有宇宙的物理！</li>
+            <li><strong>第二剑：CUDA Graph（把派活流程录成“一键录像带”）</strong>：程序启动时，GPU 先试跑一遍完整的 <code>step</code>、<code>forward</code>、<code>sense</code>、<code>reset</code>，把中间调用的几十个 GPU 核函数依赖关系<strong>录成一张静态计算图</strong>。到了训练循环里，CPU 只需下 1 条指令“重放整张图！”，GPU 自己一路狂奔算完，派活开销近乎归零！</li>
+          </ul>
+        `,
+        real: `
+          <p>这就是 <code>Simulation</code> 类（<code>sim.py</code>）干的全部硬核工作：持有 GPU 版的 <code>sim.model</code>（<code>mjwarp.Model</code>）与 <code>sim.data</code>（<code>mjwarp.Data</code>），并维护四盘录像带（<code>step_graph</code> / <code>forward_graph</code> / <code>sense_graph</code> / <code>reset_graph</code>）。这也是为什么你启动训练前总会看到卡几秒钟——它正在帮你录制这四盘超级加速录像带！</p>
+        `,
+        terms: ["MuJoCo Warp", "CUDA Graph"],
+        bridge: "物理引擎在 Warp 显存里飞起来了，但神经网络跑在 PyTorch 里——两边怎么交换数据才不会慢成蜗牛？"
+      },
+      {
+        num: "第 4 站",
+        stage: "数据桥梁 · 零拷贝与视图",
+        short: "零拷贝显存与人话视图 (TorchArray & EntityData)",
+        title: "打通任督二脉：物理引擎和 PyTorch 怎么“零拷贝”对话？",
+        subtitle: "既要极致的 GPU 速度，又要人类写得下去的优雅代码",
+        goal: `
+          <p>现在物理状态在 GPU 的 Warp 数组里，神经网络在 GPU 的 PyTorch 里。每一步训练，我们都要把机器人状态读出来喂给 PyTorch，再把 PyTorch 算出的动作写回物理引擎。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1（搬砖毁掉速度）：</strong>如果把 Warp 数组先拷回 CPU 内存、转成 NumPy、再拷回 GPU 变成 PyTorch Tensor，每秒几百万个浮点数来回搬运，前面费尽心血攒下的 GPU 加速瞬间白费！</p>
+          <p><strong>撞墙点 2（下标地狱）：</strong>假设场景里既有 1 台 12 关节的机器狗，又有 3 个可移动的箱子，所有东西的状态都挤在同一张巨大的 <code>sim.data.qpos [4096, 40]</code> 里。如果你每次写奖励函数都要去查“机器狗的右膝盖到底在第 14 列还是第 15 列？”，代码根本没法维护！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想：底层“零拷贝共享显存” + 上层“语义门面视图”！</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong><code>TorchArray</code>（零拷贝共用白板）</strong>：既然 Warp 和 PyTorch 都在同一张显卡上，通过 <code>wp.to_torch()</code> 直接把 Warp 显存地址<strong>原封不动映射成 PyTorch Tensor</strong>！你在 PyTorch 里改它，物理引擎立刻看到，<strong>0 字节内存拷贝</strong>！</li>
+            <li><strong><code>EntityData</code>（把冰冷下标翻译成人话）</strong>：初始化时，系统只跑一次正则表达式，把机器狗的关节、刚体、传感器在大数组里的切片下标存进 <code>EntityIndexing</code>。从此写代码时，你只管优雅地写 <code>robot.data.joint_pos</code>、<code>robot.data.projected_gravity_b</code>，底层自动完成零拷贝切片！</li>
+          </ul>
+        `,
+        real: `
+          <p>在 <code>mjlab</code> 里，你写任何观测、奖励、终止、事件函数时，几乎不用直接碰 <code>sim.data</code>，全都是通过 <code>robot = env.scene["robot"]</code> 拿到 <strong><code>robot.data</code>（即 <code>EntityData</code>）</strong> 来读写！</p>
+        `,
+        terms: ["TorchArray", "EntityData"],
+        bridge: "数据通路打通了！接下来遇到一个超微妙的物理问题：物理引擎和大脑的“心跳频率”不一样怎么办？"
+      },
+      {
+        num: "第 5 站",
+        stage: "时间架构 · 频率解耦",
+        short: "时间轴与单次 forward (Decimation & dt)",
+        title: "驾驭时间：为什么物理跑 200Hz，大脑只跑 50Hz？",
+        subtitle: "decimation、奖励频率不变性、以及神来之笔的“单次 forward”",
+        goal: `
+          <p>我们要决定每一帧仿真推进多少秒，大脑每隔多久做一次决策，以及一局游戏跑多久。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1（物理要快，大脑要慢）：</strong>机器人脚掌砸地的一瞬间冲击力极大，物理积分步长必须很细（比如 <code>0.005s</code> = 200Hz，默认甚至 500Hz），步长一大物体就互相穿模爆炸。但真机上神经网络推理 + 通信跑 50Hz（每 <code>0.02s</code> 一次）就够了——如果强迫策略 500Hz 决策，不仅浪费算力，真机还跑不动！</p>
+          <p><strong>撞墙点 2（调频崩权重）：</strong>假如你辛辛苦苦在 50Hz 下调好了一套 10 个奖励权重，哪天想改成 100Hz 试试，同样 20 秒的回合步数翻了一倍（1000 步 → 2000 步），总奖励也跟着翻倍，超参数全乱套！</p>
+          <p><strong>撞墙点 3（算两次前向太浪费）：</strong>物理引擎刚积分完 <code>qpos</code> 时，衍生三维坐标 <code>xpos</code> 滞后了一小步；而本步如果有环境摔倒重置了 <code>qpos</code>，重置完也要刷新 <code>xpos</code>。刷新两次太耗时了！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想（三个精准的时间设计）：</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong>1. <code>decimation</code>（子步抽取）</strong>：大脑每做 1 次决策，物理引擎连跑 <code>decimation</code> 个细步（比如 <code>4 × 0.005s = 0.02s</code>）。而且每个物理子步都会把控制目标写进执行器，保证底层伺服和机械臂 IK 丝滑连续！</li>
+            <li><strong>2. <code>scale_rewards_by_dt=True</code>（按秒发工资）</strong>：每项奖励自动乘上 <code>step_dt</code>！就像把“按打卡次数发钱”改成“按工作小时发薪水”——不管你改 50Hz 还是 200Hz，活满 20 秒的总奖励永远恒定，再也不用重调权重！</li>
+            <li><strong>3. 全场“单次 <code>sim.forward()</code>”</strong>：等所有需要重置的环境写完新 <code>qpos</code> 后，在组装观测前<strong>统一只跑 1 次 CUDA Graph 的 <code>sim.forward()</code></strong>——一箭双雕，同时把“没重置环境的步末状态”和“刚重置环境的开局状态”全部刷新到最新！</li>
+          </ul>
+        `,
+        lab: "timing_calc",
+        real: `
+          <p>这就是你在 <code>ManagerBasedRlEnvCfg</code> 顶部看到的 <code>sim.mujoco.timestep</code>、<code>decimation</code>、<code>episode_length_s</code> 和 <code>scale_rewards_by_dt</code>。写代码时记住一条红线：<strong>在事件里改完 <code>qpos</code> 后，别紧跟着去读 <code>root_link_pose_w</code>，要等 <code>sim.forward()</code> 跑完才是最新的！</strong></p>
+        `,
+        terms: ["Decimation", "sim.forward()"],
+        bridge: "物理引擎已经又快又准又优雅。现在该把“教机器人做事”变成真正的强化学习问题（MDP）了！"
+      },
+      {
+        num: "第 6 站",
+        stage: "MDP 架构 · 乐高管家",
+        short: "把强化学习拆成 8 个管家 (Manager 架构)",
+        title: "告别千行面条代码：为什么要发明“8 大管家 + 扁平蓝图”？",
+        subtitle: "从混乱的深层类继承，进化到可插拔的乐高积木架构",
+        goal: `
+          <p>物理世界只是舞台，现在我们要在上面定义一场“强化学习游戏（MDP）”：机器人能看到什么、能控制什么、怎么打分、怎么判输赢、怎么换目标速度、怎么加干扰。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1（面条代码）：</strong>如果把几十个观测、十几个奖励、摔倒判定、随机推搡全写在一个巨大的 <code>step()</code> 函数里，代码动辄两三千行，想换一个奖励或关掉一个观测都要小心翼翼改源码。</p>
+          <p><strong>撞墙点 2（深层继承迷宫）：</strong>早期有些框架用 5~6 层类继承（<code>BaseEnv → LeggedEnv → RoughEnv → QuadrupedEnv → Go1Env</code>），父类和子类的 <code>__post_init__</code> 互相覆盖，想查“某个摩擦系数到底在哪改的”要翻十几个文件，写错字段名还不会报错！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想：“扁平总蓝图 + 8 个乐高管家 + 共享黑板”！</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong>按职责劈成 8 个独立管家（Managers）</strong>：眼睛（Observation）、手脚（Action）、评分表（Reward）、裁判哨（Termination）、遥控器（Command）、生命周期钩子（Event）、难度老师（Curriculum）、监控仪表（Metrics）。</li>
+            <li><strong>全员统一乐高接口</strong>：每个管家都只认 <code>{ "名字": TermCfg(func=函数或类, params={...}) }</code>！无状态就写简单函数，要缓存索引或记跨步状态就写类。</li>
+            <li><strong>拒绝深继承，改用“工厂函数 + 局部打补丁”</strong>：所有配置全摊平在一个 <code>ManagerBasedRlEnvCfg</code> dataclass 里（写错字段名直接报 <code>TypeError</code>）。换机器人时，调用通用任务工厂（如 <code>make_velocity_env_cfg()</code>）拿到成品，只改机器人模型、关节名和动作缩放那几行！</li>
+            <li><strong>管家间靠 <code>env</code> 共享黑板协作</strong>：不需要互相乱传参数，大家都能通过 <code>env</code> 零拷贝读取 <code>EntityData</code>、指令和动作历史。</li>
+          </ul>
+        `,
+        real: `
+          <p>这就是 <code>ManagerBasedRlEnvCfg</code> 和 <code>ManagerBasedRlEnv</code> 的灵魂设计——你学懂这一个套路，就能无障碍读懂 <code>mjlab</code> 里所有的任务配置（走路、抓取、人形动作模仿全是一模一样的骨架）。</p>
+        `,
+        terms: ["MDP", "Manager 架构"],
+        bridge: "8 个管家就位了！但如果我们天真地把“仿真里完美无瑕的数据”喂给机器人，上真机一定会惨烈翻车……"
+      },
+      {
+        num: "第 7 站",
+        stage: "Sim2Real 核心 · 感知与控制",
+        short: "让仿真像真机一样“脏” (Obs & Action 闭环)",
+        title: "跨越 Sim2Real 鸿沟：为什么要在仿真里刻意“折磨”机器人？",
+        subtitle: "6步观测流水线、非对称上帝陪练、3帧防抖与编码器零偏闭环",
+        goal: `
+          <p>我们的终极目标不是让机器人在仿真动画里走得好看，而是把训练好的神经网络拷进真机主控板，<strong>现实里的机器狗也能稳稳迈步</strong>！</p>
+        `,
+        wall: `
+          <p><strong>撞墙点（仿真太干净，真机太残酷）：</strong></p>
+          <ul class="list-disc pl-5 space-y-1 text-xs">
+            <li>真机 IMU 和编码器满是噪声、还有 20~60ms 通信延迟，而且真机根本测不到脚底摩擦和精确地形高度；</li>
+            <li>神经网络特别容易输出高频乱抖的指令，仿真里没事，真机上电 3 秒就能把减速器震坏；</li>
+            <li>真机关节装配时，编码器零点总有几度标定误差——不仅读数歪了，连电机底层的 PD 环路也跟着停歪！</li>
+          </ul>
+        `,
+        aha: `
+          <p><strong>闪光思想（四大 Sim2Real 杀手锏）：</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong>1. 观测 6 步因果流水线</strong>：<code>compute → noise → clip → scale → delay → history</code>。噪声加在采样瞬间，延迟发生在进历史队列之前（严格遵循物理因果！），并且展平采用 <strong>term-major</strong> 排序。</li>
+            <li><strong>2. 非对称 Actor-Critic（上帝视角陪练）</strong>：要上真机的 <code>actor</code> 开 <code>enable_corruption=True</code> 只看真机能测到的“脏数据”；只在仿真里陪跑、部署就扔的 <code>critic</code> 设 <code>False</code> 关噪声，还能偷看地形高度图和足端接触，帮 Actor 飞速学稳！</li>
+            <li><strong>3. 动作默认偏置 + 3 帧防抖缓冲</strong>：<code>use_default_offset=True</code> 让策略输出 0 就是安全站姿；<code>ActionManager</code> 记住 <code>action / prev / prev_prev</code> 三帧，才能用二阶差分惩罚 <code>action_acc_l2</code> 治好高频抖动！</li>
+            <li><strong>4. 编码器零偏物理闭环（读加 <code>+bias</code>，写减 <code>-bias</code>）</strong>：一加一减绝不是白干！它真实模拟了“编码器撒谎 + 腿真的站瘸了”的物理后果，逼策略学会靠 IMU 感知身体歪了并主动纠偏！</li>
+          </ul>
+        `,
+        lab: "encoder_bias",
+        real: `
+          <p>这些全都内建在 <code>ObservationManager</code> 和 <code>ActionManager</code> 里——你不用自己手写环形延迟队列，也不用手动扣零偏，填几个配置参数就直接拥有工业级 Sim2Real 管线。</p>
+        `,
+        terms: ["Asymmetric Actor-Critic", "Term-major", "Encoder Bias"],
+        bridge: "眼睛和手脚都贴近真机了，但如果地板永远一样平、永远没人推它，机器人还是只会“死记硬背”……"
+      },
+      {
+        num: "第 8 站",
+        stage: "练出真本事 · 泛化与进阶",
+        short: "折磨出泛化能力 (Events, DR, 课程与 RSI)",
+        title: "拒绝死记硬背：怎么用随机化、外力推搡和课程练出“老司机”？",
+        subtitle: "4种事件周期、DR按需显存展开、课程学习与参考状态初始化",
+        goal: `
+          <p>现实世界充满意外：瓷砖滑、草地软、背上突然多放了快递、路人不小心踢了一脚。我们要让 4096 个平行宇宙变成“魔鬼特种兵训练营”，逼策略练出真正的抗干扰泛化能力。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1（显存爆炸）：</strong>前面我们靠 4096 个宇宙共享 1 份 <code>sim.model</code> 才省下显存。现在如果我想让每个宇宙的摩擦系数、机身重量各不相同（Domain Randomization），难道要把整份 <code>sim.model</code> 傻傻复制 4096 份吗？</p>
+          <p><strong>撞墙点 2（太难学不会）：</strong>如果一出生就把刚学步的机器人扔到高台阶上，或者从第 0 帧学 5 秒的高难度后空翻，它每次 0.2 秒就摔死，根本没机会尝到“成功拿高分”的甜头！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想（四大训练营法宝）：</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong>1. 按需显存展开（<code>expand_model_fields</code>）</strong>：启动时 <code>EventManager</code> 扫描你注册了哪些 DR 项——如果你只随机化“脚底摩擦”和“机身质量”，系统<strong>只把这 2 个字段</strong>从 <code>[1, ...]</code> 展开成 <code>[4096, ...]</code>，其余几百个字段继续共享，显存和速度两全其美！</li>
+            <li><strong>2. 4 种事件生命周期（<code>mode</code>）</strong>：<code>startup</code>（一生定型，如质量/摩擦）、<code>reset</code>（每局归位与重随机）、<code>interval</code>（每隔几秒踹一脚）、<code>step</code>（带持续时间和冷却的逼真外力冲量 <code>apply_body_impulse</code>）。</li>
+            <li><strong>3. 课程学习（Curriculum）</strong>：先在平地拿满 100 分，再自动升级去爬 5cm 台阶、15cm 台阶，循序渐进！</li>
+            <li><strong>4. 参考状态初始化（RSI）</strong>：模仿长动作（<code>MotionCommand</code>）时，每次 reset 随机抽动捕片段中间一帧开局（甚至用 <code>adaptive</code> 专抽容易摔的困难帧），把长动作拆成拼图并行学！</li>
+          </ul>
+        `,
+        real: `
+          <p>这四大法宝分别落在 <code>EventManager</code>（含 <code>dr</code> 模块）、<code>CurriculumManager</code> 和 <code>CommandManager</code>（含 <code>UniformVelocityCommand</code> 的站立/航向模式与 <code>MotionCommand</code>）里。</p>
+        `,
+        terms: ["Domain Randomization", "RSI"],
+        bridge: "训练营已经热火朝天！但裁判在吹哨结束一局时，藏着一个能让整个 RL 算法悄悄学崩的大坑……"
+      },
+      {
+        num: "第 9 站",
+        stage: "裁判逻辑 · 价值无偏",
+        short: "生死有别：摔死 vs 时间到 (Terminations)",
+        title: "裁判哨里的数学陷阱：为什么“时间到了”绝对不能算“摔死了”？",
+        subtitle: "terminated vs truncated、轻量倾角判定与 NaN 熔断安全网",
+        goal: `
+          <p>机器人摔倒了要重开，走满 20 秒时间到了也要重开。裁判（<code>TerminationManager</code>）每一步都要输出布尔信号，告诉环境重置、告诉算法这一局结束了。</p>
+        `,
+        wall: `
+          <p><strong>撞墙点 1（价值估计学歪）：</strong>如果你把“走满 20 秒被人为叫停”和“第 3 秒摔倒趴窝”混在一起都当成彻底死亡（未来价值 = 0），Critic 会极度困惑：明明机器人第 19.9 秒走得稳稳当当，怎么下一瞬间未来价值突然归零了？更惨的是，它还会因为走满 20 秒而误吃 <code>is_terminated</code> 的摔倒重罚！</p>
+          <p><strong>撞墙点 2（一颗老鼠屎坏一锅汤）：</strong>4096 个环境同时跑几千万步，万一哪一步极端碰撞算出了一个 <code>NaN</code>（非数字），如果不立刻截断清理，这个 <code>NaN</code> 传进神经网络反向传播，一瞬间就能把训了 10 小时的权重全部染成 <code>NaN</code> 报废！</p>
+        `,
+        aha: `
+          <p><strong>闪光思想：双通道裁判 + 物理捷径 + 熔断网！</strong></p>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs">
+            <li><strong>1. 严格区分 <code>terminated</code> 与 <code>truncated</code></strong>：配 <code>time_out=True</code> 的超时项走 <code>truncated</code> 通道，告诉 PPO 对最后一帧做 <strong>Value Bootstrapping</strong>（估算“如果没叫停后面还能拿多少分”），且绝不触发失败惩罚！</li>
+            <li><strong>2. 极轻量的倾角裁判（<code>bad_orientation</code>）</strong>：不靠容易在山地误杀的海拔高度，也不转欧拉角——直接拿缓存好的单位重力投影 <code>projected_gravity_b</code> 的 z 分量算一次 <code>arccos(-g_z)</code>，3 个算术指令搞定且对朝向免疫！</li>
+            <li><strong>3. <code>nan_detection</code> 安全熔断网</strong>：一旦检测到某宇宙物理状态冒出 NaN/Inf，立刻单独把那个宇宙重置掉（同时 <code>RewardManager</code> 也会 <code>nan_to_num</code> 兜底），守护整场训练！</li>
+          </ul>
+        `,
+        real: `
+          <p>在 <code>ManagerBasedRlEnv.step()</code> 里，先跑 <code>TerminationManager</code> 产出 <code>reset_terminated</code> 和 <code>reset_time_outs</code>，紧接着跑 <code>RewardManager</code>（这样 <code>is_alive / is_terminated</code> 就能用上刚判的结果），再自动重置 <code>reset_env_ids</code>。</p>
+        `,
+        terms: ["Value Bootstrapping"],
+        bridge: "现在整个环境已经是一个天衣无缝的 GPU 强化学习工厂！最后一步：神经网络到底怎么从中学会走路并走上真机？"
+      },
+      {
+        num: "第 10 站",
+        stage: "闭环飞升 · 训练与部署",
+        short: "PPO 炼丹与 Sim2Real 真机部署",
+        title: "终局闭环：4096 个宇宙的数据如何炼成一只真机跑酷的机器狗？",
+        subtitle: "RslRlVecEnvWrapper → RolloutStorage → PPO 更新 → 导出上真机",
+        goal: `
+          <p>我们已经造好了每秒能跑几十万步的 <code>ManagerBasedRlEnv</code>。现在要接上强化学习算法（RSL-RL 的 PPO），让一张完全随机初始化的笨神经网络，在几十分钟内进化成健步如飞的控制器，并最终装到真机上！</p>
+        `,
+        wall: `
+          <p><strong>撞墙点：</strong>不同 RL 算法库期待的接口格式不一样（比如 RSL-RL 需要把多组观测包成 <code>TensorDict</code>，把 <code>terminated | truncated</code> 合并成 <code>dones</code> 并把 <code>truncated</code> 放进 <code>extras["time_outs"]</code>），而且必须保证从仿真采样到梯度反向传播<strong>全程不离开 GPU</strong>。</p>
+        `,
+        aha: `
+          <p><strong>闪光思想：薄包装器（Wrapper）+ 全 GPU 采样-复盘-进化闭环！</strong></p>
+          <ol class="list-decimal pl-5 space-y-1.5 text-xs">
+            <li><strong>轻量转接头（<code>RslRlVecEnvWrapper</code>）</strong>：把 <code>env.step()</code> 返回的字典和标志位零拷贝包装成 RSL-RL 标准格式，并把超时信号传给 PPO 做 bootstrap。</li>
+            <li><strong>大规模并行攒经验（Rollout）</strong>：Actor 盯着 <code>obs["actor"]</code> 连续走 24 步 × 4096 个平行宇宙 = <strong>瞬间攒出 98,304 条实战经验</strong>存入 GPU 上的 <code>RolloutStorage</code>！</li>
+            <li><strong>教练复盘打分（GAE）与温和进化（PPO）</strong>：Critic 盯着更清晰的 <code>obs["critic"]</code> 评估每个状态有多值钱，算出哪些动作“超常发挥（正优势）”，PPO 限制每次更新步幅（防学崩）来加强好动作、削弱坏动作。</li>
+            <li><strong>脱胎换骨上真机（Sim2Real）</strong>：几千轮迭代后，<strong>直接扔掉仿真器、扔掉 8 个 Manager、扔掉 Critic</strong>——只把那个仅有几百 KB 大小的 <strong>Actor 神经网络</strong> 导出装进真机主控板！真机用 IMU 算 <code>projected_gravity</code>、读编码器关节角喂给 Actor，吐出的目标角度发给电机，现实里的机器人立刻稳稳起立迈步！</li>
+          </ol>
+        `,
+        real: `
+          <p>恭喜你走完了从第 1 站到第 10 站的完整设计推演！现在你再回头看 <code>mjlab</code> 里的任何文件——无论是 <code>sim.py</code>、<code>entity/data.py</code>、8 个 <code>manager</code> 还是 <code>vecenv_wrapper.py</code>——你都知道<strong>它为什么必须存在、它替谁解决了什么痛点</strong>！</p>
+        `,
+        terms: ["PPO / Rollout / GAE", "Sim2Real"],
+        bridge: "你已通关全部 10 站！可以切到顶部“全景演进地图”一键俯瞰全局，或点开“新手名词小词典”随时复查。"
+      }
+    ];
+
+    // =========================================================================
+    // STATE & RENDERERS
+    // =========================================================================
+    let currentChap = 0;
+    const visited = new Set([0]);
+    let modelDataTab = "model";
+
+    function switchMode(mode) {
+      ["story", "map", "glossary"].forEach(m => {
+        document.getElementById(`mode-${m}`).classList.toggle("hidden", m !== mode);
+        const btn = document.getElementById(`mode-btn-${m}`);
+        if (m === mode) {
+          btn.classList.add("tab-active");
+          btn.classList.remove("bg-[var(--content)]", "text-[var(--foreground)]");
+        } else {
+          btn.classList.remove("tab-active");
+          btn.classList.add("bg-[var(--content)]", "text-[var(--foreground)]");
+        }
+      });
+    }
+
+    function renderChapterList() {
+      const el = document.getElementById("chapter-list");
+      el.innerHTML = CHAPTERS.map((c, idx) => {
+        const active = idx === currentChap;
+        const done = visited.has(idx);
+        return `
+          <button onclick="goToChapter(${idx})"
+            class="chap-btn w-full text-left px-2.5 py-2 rounded-lg border cursor-pointer flex items-start gap-2 ${
+              active ? "chap-active border-[var(--primary)]" : "border-[var(--card-border)] bg-[var(--content)] hover:bg-[var(--accent)]"
+            }">
+            <span class="shrink-0 mt-0.5 w-5 h-5 rounded-full text-xs font-mono font-bold flex items-center justify-center ${
+              active
+                ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                : done
+                  ? "badge-done bg-[var(--card)] text-[var(--success)] border border-[var(--success)]"
+                  : "bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)]"
+            }">${idx + 1}</span>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-[var(--foreground)] truncate">${c.short}</div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">${c.stage}</div>
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function updateProgress() {
+      const pct = Math.round((visited.size / CHAPTERS.length) * 100);
+      document.getElementById("progress-bar").style.width = `${pct}%`;
+      document.getElementById("progress-text").textContent = `已探索 ${visited.size} / ${CHAPTERS.length} 站`;
+    }
+
+    function renderChapter() {
+      visited.add(currentChap);
+      const c = CHAPTERS[currentChap];
+      renderChapterList();
+      updateProgress();
+
+      document.getElementById("chap-num-badge").textContent = `${c.num} / 共 10 站`;
+      document.getElementById("chap-stage-badge").textContent = c.stage;
+      document.getElementById("chap-title").textContent = c.title;
+      document.getElementById("chap-subtitle").textContent = c.subtitle;
+      document.getElementById("chap-goal").innerHTML = c.goal;
+      document.getElementById("chap-wall").innerHTML = c.wall;
+      document.getElementById("chap-aha").innerHTML = c.aha;
+      document.getElementById("chap-real").innerHTML = c.real;
+      document.getElementById("chap-bridge").textContent = c.bridge;
+
+      const bottomBtn = document.getElementById("bottom-next-btn");
+      if (currentChap === CHAPTERS.length - 1) {
+        bottomBtn.textContent = "俯瞰全景地图 →";
+        bottomBtn.onclick = () => switchMode("map");
+      } else {
+        bottomBtn.textContent = `进入第 ${currentChap + 2} 站 →`;
+        bottomBtn.onclick = () => nextChapter();
+      }
+
+      // Terms chips
+      document.getElementById("inline-term-box").classList.add("hidden");
+      document.getElementById("chap-terms").innerHTML = c.terms.map(t => `
+        <button onclick="openInlineTerm('${t}')" class="term-chip px-2.5 py-1 rounded-md text-xs font-mono font-medium cursor-pointer">
+          ? ${t}
+        </button>
+      `).join("");
+
+      // Interactive Micro-Labs
+      const labEl = document.getElementById("chap-lab");
+      if (c.lab === "model_data") {
+        labEl.classList.remove("hidden");
+        renderModelDataLab(labEl);
+      } else if (c.lab === "timing_calc") {
+        labEl.classList.remove("hidden");
+        renderTimingLab(labEl);
+      } else if (c.lab === "encoder_bias") {
+        labEl.classList.remove("hidden");
+        renderBiasLab(labEl);
+      } else {
+        labEl.classList.add("hidden");
+        labEl.innerHTML = "";
+      }
+    }
+
+    // --- Micro-Lab 1: MjModel vs MjData ---
+    function renderModelDataLab(container) {
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div>
+            <span class="text-xs font-bold text-[var(--primary)]">交互小实验 · 一眼分清 MjModel 与 MjData</span>
+            <p class="text-xs text-[var(--muted-foreground)]">点击切换，看一台 12 关节机器狗在物理引擎内存里究竟被拆成了哪两张表</p>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="setModelDataTab('model')" id="md-btn-model" class="px-2.5 py-1 rounded-md text-xs font-mono border border-[var(--border)] cursor-pointer">MjModel (死规则)</button>
+            <button onclick="setModelDataTab('data')" id="md-btn-data" class="px-2.5 py-1 rounded-md text-xs font-mono border border-[var(--border)] cursor-pointer">MjData (活状态)</button>
+          </div>
+        </div>
+        <div id="md-lab-body" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"></div>
+      `;
+      setModelDataTab(modelDataTab);
+    }
+
+    function setModelDataTab(tab) {
+      modelDataTab = tab;
+      const b1 = document.getElementById("md-btn-model");
+      const b2 = document.getElementById("md-btn-data");
+      if (!b1 || !b2) return;
+      b1.className = `px-2.5 py-1 rounded-md text-xs font-mono border border-[var(--border)] cursor-pointer ${tab === "model" ? "tab-active" : "bg-[var(--card)]"}`;
+      b2.className = `px-2.5 py-1 rounded-md text-xs font-mono border border-[var(--border)] cursor-pointer ${tab === "data" ? "tab-active" : "bg-[var(--card)]"}`;
+
+      const body = document.getElementById("md-lab-body");
+      if (tab === "model") {
+        body.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="font-mono font-bold text-[var(--code-foreground)]">body_mass</div>
+            <div class="text-[var(--foreground)]">机身 6.2 kg，大腿 0.9 kg…</div>
+            <div class="text-[var(--muted-foreground)]">仿真中固定不变（除非开 DR）</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="font-mono font-bold text-[var(--code-foreground)]">geom_friction</div>
+            <div class="text-[var(--foreground)]">脚底摩擦系数 [0.8, 0.005, …]</div>
+            <div class="text-[var(--muted-foreground)]">默认 4096 个宇宙共用 1 份</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="font-mono font-bold text-[var(--code-foreground)]">jnt_range</div>
+            <div class="text-[var(--foreground)]">膝盖转动范围 [-2.7, -0.8] rad</div>
+            <div class="text-[var(--muted-foreground)]">告诉引擎关节最多能弯到哪</div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="font-mono font-bold text-[var(--success)]">qpos [4096, 19]</div>
+            <div class="text-[var(--foreground)]">[x, y, z, qw, qx, qy, qz, 12个关节角]</div>
+            <div class="text-[var(--muted-foreground)]">每 5ms 更新，每个宇宙独立</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="font-mono font-bold text-[var(--success)]">qvel [4096, 18]</div>
+            <div class="text-[var(--foreground)]">[vx, vy, vz, wx, wy, wz, 12关节速度]</div>
+            <div class="text-[var(--muted-foreground)]">结合 qpos 完整决定下一刻运动</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="font-mono font-bold text-[var(--warning)]">ctrl / xpos / sensordata</div>
+            <div class="text-[var(--foreground)]">电机指令 / 零件3D位置 / IMU读数</div>
+            <div class="text-[var(--muted-foreground)]">输入指令与衍生计算结果</div>
+          </div>
+        `;
+      }
+    }
+
+    // --- Micro-Lab 2: Timing & scale_rewards_by_dt Calculator ---
+    function renderTimingLab(container) {
+      container.innerHTML = `
+        <div class="space-y-1 pb-2 border-b border-[var(--card-border)]">
+          <span class="text-xs font-bold text-[var(--primary)]">交互小实验 · 拖动滑块验证“奖励频率不变性”</span>
+          <p class="text-xs text-[var(--muted-foreground)]">试着改变物理步长或 decimation，观察策略频率、一局步数变了，但 20 秒存活总回报纹丝不动！</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label class="space-y-1 block">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">物理步长 sim.mujoco.timestep</span>
+              <span id="lab-dt-val" class="font-mono font-bold text-[var(--code-foreground)]">0.005 s (200 Hz)</span>
+            </div>
+            <input id="lab-dt" type="range" min="2" max="10" step="1" value="5" oninput="updateTimingLab()" class="w-full accent-[var(--primary)]" />
+          </label>
+          <label class="space-y-1 block">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">子步抽取倍数 decimation</span>
+              <span id="lab-dec-val" class="font-mono font-bold text-[var(--code-foreground)]">4 步</span>
+            </div>
+            <input id="lab-dec" type="range" min="1" max="10" step="1" value="4" oninput="updateTimingLab()" class="w-full accent-[var(--primary)]" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-1">
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-[var(--muted-foreground)]">策略决策频率</div>
+            <div id="lab-policy-hz" class="text-sm font-mono font-bold text-[var(--foreground)] mt-0.5">50.0 Hz</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-[var(--muted-foreground)]">20秒回合总步数</div>
+            <div id="lab-ep-steps" class="text-sm font-mono font-bold text-[var(--foreground)] mt-0.5">1000 步</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-[var(--muted-foreground)]">每步存活奖励 (1×dt)</div>
+            <div id="lab-step-rew" class="text-sm font-mono font-bold text-[var(--chart-1)] mt-0.5">0.020</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--success)]">
+            <div class="text-[var(--muted-foreground)]">跑满 20 秒总分</div>
+            <div id="lab-total-rew" class="text-sm font-mono font-bold text-[var(--success)] mt-0.5">20.00 (恒定!)</div>
+          </div>
+        </div>
+      `;
+      updateTimingLab();
+    }
+
+    function updateTimingLab() {
+      const dtMs = parseInt(document.getElementById("lab-dt").value, 10);
+      const dec = parseInt(document.getElementById("lab-dec").value, 10);
+      const dt = dtMs / 1000;
+      const physHz = (1 / dt).toFixed(0);
+      const stepDt = dt * dec;
+      const policyHz = (1 / stepDt).toFixed(1);
+      const steps = Math.ceil(20.0 / stepDt);
+      const total = (steps * stepDt).toFixed(2);
+
+      document.getElementById("lab-dt-val").textContent = `${dt.toFixed(3)} s (${physHz} Hz)`;
+      document.getElementById("lab-dec-val").textContent = `${dec} 步`;
+      document.getElementById("lab-policy-hz").textContent = `${policyHz} Hz`;
+      document.getElementById("lab-ep-steps").textContent = `${steps} 步`;
+      document.getElementById("lab-step-rew").textContent = stepDt.toFixed(3);
+      document.getElementById("lab-total-rew").textContent = `${total} (几乎恒定!)`;
+    }
+
+    // --- Micro-Lab 3: Encoder Bias Physics Simulator ---
+    function renderBiasLab(container) {
+      container.innerHTML = `
+        <div class="space-y-1 pb-2 border-b border-[var(--card-border)]">
+          <span class="text-xs font-bold text-[var(--primary)]">交互小实验 · 30秒彻底看懂“为什么加 +bias 又减 -bias 没有抵消”</span>
+          <p class="text-xs text-[var(--muted-foreground)]">假设策略命令右膝盖弯到 30°（标准站姿）。拖动编码器零偏滑块，看真实物理腿和撒谎的编码器！</p>
+        </div>
+        <label class="space-y-1 block text-xs">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">右膝盖编码器标定零偏 (encoder_bias)</span>
+            <span id="lab-bias-val" class="font-mono font-bold text-[var(--warning)]">+10°</span>
+          </div>
+          <input id="lab-bias" type="range" min="-15" max="15" step="1" value="10" oninput="updateBiasLab()" class="w-full accent-[var(--warning)]" />
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+            <div class="text-[var(--muted-foreground)]">1. 策略下发命令</div>
+            <div class="text-sm font-mono font-bold text-[var(--foreground)]">q_cmd = 30°</div>
+            <div class="text-[var(--muted-foreground)]">策略以为自己让腿正常站直</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--error)] space-y-1">
+            <div class="text-[var(--muted-foreground)]">2. 物理腿实际停在 (减 bias)</div>
+            <div id="lab-true-q" class="text-sm font-mono font-bold text-[var(--error)]">q_true = 20°</div>
+            <div id="lab-true-note" class="text-[var(--muted-foreground)]">腿真的歪了 10°，机身已经倾斜！</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--chart-1)] space-y-1">
+            <div class="text-[var(--muted-foreground)]">3. 编码器回报读数 (加 bias)</div>
+            <div id="lab-enc-q" class="text-sm font-mono font-bold text-[var(--chart-1)]">q_enc = 30°</div>
+            <div class="text-[var(--muted-foreground)]">编码器骗策略“完美到位”，但 IMU 在狂喊车身歪了！</div>
+          </div>
+        </div>
+      `;
+      updateBiasLab();
+    }
+
+    function updateBiasLab() {
+      const bias = parseInt(document.getElementById("lab-bias").value, 10);
+      const qTrue = 30 - bias;
+      const qEnc = qTrue + bias;
+      const sign = bias > 0 ? `+${bias}°` : `${bias}°`;
+      document.getElementById("lab-bias-val").textContent = sign;
+      document.getElementById("lab-true-q").textContent = `q_true = ${qTrue}°`;
+      document.getElementById("lab-enc-q").textContent = `q_enc = ${qEnc}°`;
+      document.getElementById("lab-true-note").textContent =
+        bias === 0
+          ? "零偏为 0，真实物理角度正好到位，机身笔直！"
+          : `物理腿真的偏了 ${Math.abs(bias)}°，机身歪了！策略必须学会听 IMU 主动把命令补偿成 ${30 + bias}°！`;
+    }
+
+    function openInlineTerm(key) {
+      const item = GLOSSARY[key];
+      if (!item) return;
+      document.getElementById("inline-term-title").textContent = item.name;
+      document.getElementById("inline-term-plain").textContent = `大白话：${item.plain}`;
+      document.getElementById("inline-term-analogy").textContent = item.analogy;
+      document.getElementById("inline-term-box").classList.remove("hidden");
+    }
+
+    function closeInlineTerm() {
+      document.getElementById("inline-term-box").classList.add("hidden");
+    }
+
+    function goToChapter(idx) {
+      currentChap = (idx + CHAPTERS.length) % CHAPTERS.length;
+      renderChapter();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function nextChapter() {
+      if (currentChap < CHAPTERS.length - 1) goToChapter(currentChap + 1);
+    }
+
+    function prevChapter() {
+      if (currentChap > 0) goToChapter(currentChap - 1);
+    }
+
+    function renderEvolutionMap() {
+      const grid = document.getElementById("evolution-grid");
+      const summary = [
+        { wall: "电脑看不懂图片；手改几十份 XML 崩溃", idea: "MJCF 骨架 + MjSpec 动态拼装", mod: "Scene / Entity / MjSpec" },
+        { wall: "XML 文本算物理太慢；动静混存浪费内存", idea: "编译成连续数组 + 劈成 Model(死) & Data(活)", mod: "MjModel / MjData (qpos, qvel)" },
+        { wall: "CPU 跑 1 台太慢；Python 逐次派活给 GPU 太卡", idea: "Warp 4096 平行宇宙 + CUDA Graph 录像带", mod: "Simulation / mjwarp / CUDA Graphs" },
+        { wall: "Warp 与 PyTorch 来回拷贝慢；数组下标像地狱", idea: "TorchArray 零拷贝共享显存 + 语义视图", mod: "TorchArray / EntityData" },
+        { wall: "物理 200Hz vs 大脑 50Hz；改频率崩奖励权重", idea: "decimation 子步 + 奖励乘 dt + 单次 forward", mod: "decimation / scale_rewards_by_dt" },
+        { wall: "千行面条 step()；深层继承迷宫难改难查", idea: "扁平蓝图 + 8 个乐高管家 + env 共享黑板", mod: "ManagerBasedRlEnvCfg / 8 Managers" },
+        { wall: "仿真太干净，一上真机因噪声/延迟/零偏抽风", idea: "6步观测管线 + 上帝陪练 + 3帧防抖 + 零偏闭环", mod: "ObservationMgr / ActionMgr" },
+        { wall: "死记硬背不泛化；DR 全复制爆显存；难动作学不会", idea: "按需展开 DR 字段 + 4种事件 + 课程 + RSI", mod: "EventMgr / dr / Curriculum / MotionCmd" },
+        { wall: "把超时当摔死学歪价值；1 个 NaN 毁掉整场训练", idea: "terminated/truncated 双通道 + 轻量倾角 + NaN 熔断", mod: "TerminationMgr / NanGuard" },
+        { wall: "如何把 4096 宇宙数据全程在 GPU 上炼成真机模型", idea: "薄 Wrapper + GPU Rollout/GAE/PPO + 仅导出 Actor", mod: "RslRlVecEnvWrapper / OnPolicyRunner" }
+      ];
+
+      grid.innerHTML = CHAPTERS.map((c, idx) => `
+        <div onclick="switchMode('story'); goToChapter(${idx});"
+          class="bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] rounded-xl p-4 space-y-2.5 cursor-pointer transition-colors">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">${c.num}</span>
+              <span class="text-xs font-bold text-[var(--foreground)]">${c.short}</span>
+            </div>
+            <span class="text-xs text-[var(--link)] shrink-0">精读 →</span>
+          </div>
+          <div class="space-y-1.5 text-xs">
+            <div class="flex gap-2">
+              <span class="px-1.5 py-0.5 rounded font-mono shrink-0 pill-wall">撞墙</span>
+              <span class="text-[var(--muted-foreground)]">${summary[idx].wall}</span>
+            </div>
+            <div class="flex gap-2">
+              <span class="px-1.5 py-0.5 rounded font-mono shrink-0 pill-aha">破局</span>
+              <span class="text-[var(--foreground)] font-medium">${summary[idx].idea}</span>
+            </div>
+            <div class="flex gap-2">
+              <span class="px-1.5 py-0.5 rounded font-mono shrink-0 pill-real">真身</span>
+              <span class="font-mono text-[var(--code-foreground)]">${summary[idx].mod}</span>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderGlossary() {
+      const q = (document.getElementById("glossary-search").value || "").trim().toLowerCase();
+      const grid = document.getElementById("glossary-grid");
+      const items = Object.values(GLOSSARY).filter(item =>
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        item.plain.toLowerCase().includes(q) ||
+        item.analogy.toLowerCase().includes(q) ||
+        item.tag.toLowerCase().includes(q)
+      );
+
+      if (items.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-[var(--muted-foreground)]">没有找到匹配 “${q}” 的名词</div>`;
+        return;
+      }
+
+      grid.innerHTML = items.map(item => `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)]">
+            <span class="text-sm font-bold font-mono text-[var(--code-foreground)]">${item.name}</span>
+            <span class="px-2 py-0.5 rounded text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)] shrink-0">${item.tag}</span>
+          </div>
+          <p class="text-xs text-[var(--foreground)] leading-relaxed">${item.plain}</p>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${item.analogy}</p>
+        </div>
+      `).join("");
+    }
+
+    // Keyboard navigation
+    document.addEventListener("keydown", (e) => {
+      if (document.getElementById("mode-story").classList.contains("hidden")) return;
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (e.key === "ArrowRight") nextChapter();
+      if (e.key === "ArrowLeft") prevChapter();
+    });
+
+    // Init
+    renderChapter();
+    renderEvolutionMap();
+    renderGlossary();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mjlab 全局数据流与数据结构交互式图谱</title>
+  <script>
+    // Auto-apply dark theme tokens ONLY when opened standalone outside Antigravity
+    // (preserves host-injected theme variables untouched inside Antigravity side pane).
+    (function () {
+      function applyStandaloneTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        if (cs.getPropertyValue("--background").trim()) return;
+        var tokens = {
+          "--background": "#0b0e14",
+          "--card": "#131720",
+          "--content": "#181d28",
+          "--sidebar": "#10141c",
+          "--border": "#263042",
+          "--card-border": "#222b3a",
+          "--foreground": "#e6edf3",
+          "--muted-foreground": "#94a3b8",
+          "--placeholder": "#64748b",
+          "--code-foreground": "#93c5fd",
+          "--primary": "#2563eb",
+          "--primary-foreground": "#ffffff",
+          "--secondary": "#1e293b",
+          "--secondary-foreground": "#e2e8f0",
+          "--accent": "#1e2636",
+          "--link": "#60a5fa",
+          "--success": "#22c55e",
+          "--warning": "#f59e0b",
+          "--error": "#ef4444",
+          "--chart-1": "#3b82f6",
+          "--chart-2": "#10b981",
+          "--chart-3": "#f59e0b",
+          "--chart-4": "#a855f7",
+          "--chart-5": "#ec4899",
+          "--chart-6": "#06b6d4"
+        };
+        var root = document.documentElement.style;
+        for (var k in tokens) root.setProperty(k, tokens[k]);
+        root.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        root.fontSize = "14px";
+        root.colorScheme = "dark";
+      }
+      if (window.parent === window) {
+        applyStandaloneTheme();
+      } else {
+        document.addEventListener("DOMContentLoaded", applyStandaloneTheme);
+      }
+    })();
+  </script>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .node-card {
+      transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease, opacity 180ms ease;
+    }
+    .state-read {
+      border-color: var(--chart-1) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--chart-1) 28%, transparent);
+      background-color: color-mix(in srgb, var(--chart-1) 8%, var(--card)) !important;
+    }
+    .state-write {
+      border-color: var(--success) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 32%, transparent);
+      background-color: color-mix(in srgb, var(--success) 10%, var(--card)) !important;
+    }
+    .state-rw {
+      border-color: var(--warning) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 32%, transparent);
+      background-color: color-mix(in srgb, var(--warning) 10%, var(--card)) !important;
+    }
+    .state-dim {
+      opacity: 0.48;
+    }
+    .badge-read {
+      background-color: color-mix(in srgb, var(--chart-1) 18%, transparent);
+      color: var(--chart-1);
+      border: 1px solid color-mix(in srgb, var(--chart-1) 45%, transparent);
+    }
+    .badge-write {
+      background-color: color-mix(in srgb, var(--success) 18%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .badge-rw {
+      background-color: color-mix(in srgb, var(--warning) 18%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    .badge-gpu {
+      background-color: color-mix(in srgb, var(--chart-4) 18%, transparent);
+      color: var(--chart-4);
+      border: 1px solid color-mix(in srgb, var(--chart-4) 45%, transparent);
+    }
+    .field-pill {
+      transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+    .field-read {
+      background-color: color-mix(in srgb, var(--chart-1) 16%, var(--content)) !important;
+      border-color: var(--chart-1) !important;
+      color: var(--foreground) !important;
+    }
+    .field-write {
+      background-color: color-mix(in srgb, var(--success) 18%, var(--content)) !important;
+      border-color: var(--success) !important;
+      color: var(--foreground) !important;
+    }
+    .field-rw {
+      background-color: color-mix(in srgb, var(--warning) 18%, var(--content)) !important;
+      border-color: var(--warning) !important;
+      color: var(--foreground) !important;
+    }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+    .pulse-dot { animation: pulseDot 1.4s ease-in-out infinite; }
+    .tab-active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">mjlab v1.6.1</span>
+          <h1 class="text-lg font-bold tracking-tight text-[var(--foreground)]">机器人仿真训练：全局数据结构与动态数据流图谱</h1>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          从 GPU 显存 (<code class="font-mono text-[var(--code-foreground)]">mjwarp.Data</code>) → 实体视图 (<code class="font-mono text-[var(--code-foreground)]">EntityData</code>) → 8 大 Manager (<code class="font-mono text-[var(--code-foreground)]">ManagerBasedRlEnv</code>) → PPO (<code class="font-mono text-[var(--code-foreground)]">RSL-RL</code>)，逐步高亮每一步读写了什么、流向哪里。
+        </p>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-2 flex-wrap" role="tablist">
+        <button id="tab-btn-flow" onclick="switchTab('flow')" class="tab-active px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] cursor-pointer">
+          1. 动态数据流 (env.step)
+        </button>
+        <button id="tab-btn-classes" onclick="switchTab('classes')" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+          2. 核心数据类解剖
+        </button>
+        <button id="tab-btn-startup" onclick="switchTab('startup')" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+          3. 启动与显存初始化
+        </button>
+      </nav>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: DYNAMIC STEP DATAFLOW                                        -->
+    <!-- =================================================================== -->
+    <section id="panel-flow" class="space-y-4">
+      <!-- Playback & Controls Bar -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="prevStep()" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)] cursor-pointer">
+              ← 上一步
+            </button>
+            <button id="play-btn" onclick="togglePlay()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+              ▶ 自动播放
+            </button>
+            <button onclick="nextStep()" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--accent)] cursor-pointer">
+              下一步 →
+            </button>
+            <span id="step-counter" class="text-xs font-mono text-[var(--muted-foreground)] ml-1">Step 1 / 8</span>
+          </div>
+
+          <!-- Legend -->
+          <div class="flex items-center gap-3 flex-wrap text-xs">
+            <span class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded font-mono text-xs badge-read">READ</span>
+              <span class="text-[var(--muted-foreground)]">读取数据</span>
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded font-mono text-xs badge-write">WRITE</span>
+              <span class="text-[var(--muted-foreground)]">修改/写入</span>
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded font-mono text-xs badge-rw">R/W</span>
+              <span class="text-[var(--muted-foreground)]">读并改写</span>
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded font-mono text-xs badge-gpu">CUDA Graph</span>
+              <span class="text-[var(--muted-foreground)]">GPU 图回放</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Step Timeline Pills -->
+        <div id="step-pills" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5"></div>
+      </div>
+
+      <!-- Main Split: Left 4-Layer Architecture Board, Right Step Inspector -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+        <!-- Left 8 cols: 4-Layer Interactive Data Map -->
+        <div class="xl:col-span-8 space-y-3">
+
+          <!-- Flow Banner for current step -->
+          <div id="flow-banner" class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[var(--primary)] pulse-dot"></span>
+              <span id="banner-route" class="text-xs font-mono font-semibold text-[var(--foreground)]"></span>
+            </div>
+            <span id="banner-tag" class="text-xs font-mono px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]"></span>
+          </div>
+
+          <!-- Layer 4: RL Layer -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">第 4 层 · RL 训练层 (RSL-RL)</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">vecenv_wrapper.py / runner.py</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div id="node-ppo" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('ppo')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">OnPolicyRunner (PPO)</span>
+                  <span id="badge-ppo" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-ppo-action" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">Actor → action [N, A]</span>
+                  <span id="field-ppo-rollout" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">RolloutStorage</span>
+                </div>
+              </div>
+
+              <div id="node-wrapper" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('wrapper')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">RslRlVecEnvWrapper</span>
+                  <span id="badge-wrapper" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-wrap-td" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">TensorDict(obs)</span>
+                  <span id="field-wrap-dones" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">dones = term|trunc</span>
+                  <span id="field-wrap-to" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">extras["time_outs"]</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Layer 3: MDP Manager Layer -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">第 3 层 · MDP 管理器层 (ManagerBasedRlEnv)</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">manager_based_rl_env.py</span>
+            </div>
+
+            <!-- Env Shared Buffers -->
+            <div id="node-envbuf" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('envbuf')">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold">ManagerBasedRlEnv 共享缓冲区 (数据总线)</span>
+                <span id="badge-envbuf" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <span id="field-env-obs" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">obs_buf: dict[str, Tensor]</span>
+                <span id="field-env-rew" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">reward_buf [N]</span>
+                <span id="field-env-term" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">reset_terminated [N]</span>
+                <span id="field-env-trunc" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">reset_time_outs [N]</span>
+                <span id="field-env-len" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">episode_length_buf [N]</span>
+                <span id="field-env-log" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">extras["log"]</span>
+              </div>
+            </div>
+
+            <!-- 8 Managers Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div id="node-actmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('actmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">ActionManager</span>
+                  <span id="badge-actmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-act-hist" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">action/prev/prev2</span>
+                  <span id="field-act-proc" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">processed_act</span>
+                </div>
+              </div>
+
+              <div id="node-obsmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('obsmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">ObservationMgr</span>
+                  <span id="badge-obsmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-obs-pipe" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">6步流水线</span>
+                  <span id="field-obs-buf" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">delay/hist缓冲</span>
+                </div>
+              </div>
+
+              <div id="node-rewmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('rewmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">RewardManager</span>
+                  <span id="badge-rewmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-rew-sum" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">Σ(w·r·dt)</span>
+                  <span id="field-rew-ep" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">_episode_sums</span>
+                </div>
+              </div>
+
+              <div id="node-termmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('termmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">TerminationMgr</span>
+                  <span id="badge-termmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-term-out" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">terminated/time_outs</span>
+                </div>
+              </div>
+
+              <div id="node-evtmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('evtmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">EventManager</span>
+                  <span id="badge-evtmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-evt-modes" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">step/interval/reset</span>
+                </div>
+              </div>
+
+              <div id="node-cmdmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('cmdmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">CommandMgr</span>
+                  <span id="badge-cmdmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-cmd-val" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">command [N, C]</span>
+                  <span id="field-cmd-tmr" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">time_left [N]</span>
+                </div>
+              </div>
+
+              <div id="node-curmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('curmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">CurriculumMgr</span>
+                  <span id="badge-curmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-cur-lvl" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">地形/任务难度</span>
+                </div>
+              </div>
+
+              <div id="node-metmgr" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2 space-y-1 cursor-pointer" onclick="inspectNode('metmgr')">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold">MetricsManager</span>
+                  <span id="badge-metmgr" class="hidden px-1 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <span id="field-met-avg" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">自定义回合均值</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Layer 2: Scene & Entity View Layer -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">第 2 层 · 场景与实体视图层 (Scene / EntityData / Sensor)</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">scene.py / entity/data.py</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <div id="node-ent-targets" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('entitydata')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">EntityData · 控制目标缓存</span>
+                  <span id="badge-ent-targets" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-ent-jpos-t" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">joint_pos_target</span>
+                  <span id="field-ent-bias" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">encoder_bias</span>
+                  <span id="field-ent-act" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">Actuator.compute()</span>
+                </div>
+              </div>
+
+              <div id="node-ent-derived" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('entitydata')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">EntityData · 状态与衍生视图</span>
+                  <span id="badge-ent-derived" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-ent-jpos" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">joint_pos / vel</span>
+                  <span id="field-ent-grav" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">projected_gravity_b</span>
+                  <span id="field-ent-pose" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">root_link_pose/vel</span>
+                </div>
+              </div>
+
+              <div id="node-sensors" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('sensors')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">Scene.sensors</span>
+                  <span id="badge-sensors" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-sen-builtin" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">BuiltinSensor</span>
+                  <span id="field-sen-ray" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">RayCast / Contact</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Layer 1: GPU Physics Layer -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">第 1 层 · GPU 物理引擎层 (Simulation · MuJoCo Warp + TorchArray 零拷贝)</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">sim.py / sim_data.py</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <div id="node-sim-model" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('sim')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">sim.model (静态/DR 参数)</span>
+                  <span id="badge-sim-model" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-mod-dr" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">geom_friction / body_mass</span>
+                  <span id="field-mod-jnt" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">dof_damping / armature</span>
+                </div>
+              </div>
+
+              <div id="node-sim-state" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('sim')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">sim.data · 核心状态 & 输入</span>
+                  <span id="badge-sim-state" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-dat-ctrl" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">ctrl [N, nu]</span>
+                  <span id="field-dat-q" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">qpos / qvel [N, nq/nv]</span>
+                  <span id="field-dat-xfrc" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">xfrc_applied [N, nb, 6]</span>
+                </div>
+              </div>
+
+              <div id="node-sim-derived" class="node-card rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-2.5 space-y-1.5 cursor-pointer" onclick="inspectNode('sim')">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold">sim.data · 衍生运动学 & 传感</span>
+                  <span id="badge-sim-derived" class="hidden px-1.5 py-0.5 rounded text-xs font-mono"></span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span id="field-dat-kin" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">xpos / xquat / cvel</span>
+                  <span id="field-dat-sen" class="field-pill px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono">sensordata [N, ns]</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right 4 cols: Detailed Step Inspector -->
+        <aside class="xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+          <div class="space-y-1 pb-3 border-b border-[var(--border)]">
+            <div class="flex items-center justify-between gap-2">
+              <span id="detail-step-badge" class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]"></span>
+              <span id="detail-gpu-badge" class="hidden px-2 py-0.5 rounded-md text-xs font-mono badge-gpu">CUDA Graph</span>
+            </div>
+            <h2 id="detail-title" class="text-base font-bold text-[var(--foreground)] pt-1"></h2>
+            <p id="detail-file" class="text-xs font-mono text-[var(--muted-foreground)]"></p>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div class="space-y-1">
+              <div class="font-bold text-[var(--foreground)]">执行代码调用</div>
+              <pre id="detail-code" class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-xs whitespace-pre-wrap break-words text-[var(--code-foreground)] leading-relaxed"></pre>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5">
+              <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+                <div class="flex items-center gap-1.5 font-bold">
+                  <span class="px-1.5 py-0.5 rounded font-mono badge-read">READ</span>
+                  <span>读取了什么数据</span>
+                </div>
+                <ul id="detail-reads" class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]"></ul>
+              </div>
+
+              <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+                <div class="flex items-center gap-1.5 font-bold">
+                  <span class="px-1.5 py-0.5 rounded font-mono badge-write">WRITE</span>
+                  <span>修改/写入了什么数据</span>
+                </div>
+                <ul id="detail-writes" class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]"></ul>
+              </div>
+
+              <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+                <div class="font-bold text-[var(--foreground)]">流向哪里 (下游消费者)</div>
+                <p id="detail-flow" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+              <div class="font-bold text-[var(--warning)]">老师划重点 / 避坑指南</div>
+              <p id="detail-tip" class="text-[var(--foreground)] leading-relaxed"></p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: DATA CLASSES & STRUCTURES INSPECTOR                          -->
+    <!-- =================================================================== -->
+    <section id="panel-classes" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-bold text-[var(--muted-foreground)]">按层级筛选：</span>
+          <button onclick="filterClasses('all')" data-filter="all" class="filter-btn tab-active px-2.5 py-1 rounded-md text-xs border border-[var(--border)] cursor-pointer">全部</button>
+          <button onclick="filterClasses('config')" data-filter="config" class="filter-btn px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--content)] cursor-pointer">第 0 层 · 配置</button>
+          <button onclick="filterClasses('sim')" data-filter="sim" class="filter-btn px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--content)] cursor-pointer">第 1 层 · GPU 物理</button>
+          <button onclick="filterClasses('scene')" data-filter="scene" class="filter-btn px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--content)] cursor-pointer">第 2 层 · Scene/Entity</button>
+          <button onclick="filterClasses('manager')" data-filter="manager" class="filter-btn px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--content)] cursor-pointer">第 3 层 · Env/Managers</button>
+          <button onclick="filterClasses('rl')" data-filter="rl" class="filter-btn px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--content)] cursor-pointer">第 4 层 · RSL-RL</button>
+        </div>
+        <span class="text-xs text-[var(--muted-foreground)]">点击任意卡片下方可查看字段详情与读写关系</span>
+      </div>
+
+      <div id="classes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: STARTUP & MEMORY INITIALIZATION LIFECYCLE                    -->
+    <!-- =================================================================== -->
+    <section id="panel-startup" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div>
+          <h2 class="text-base font-bold">启动阶段一次性流水线：为什么训练前要等几秒？</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1">
+            所有重活（编译 XML、分配 GPU 显存、域随机化字段展开、录制 CUDA Graph）都在构造 <code class="font-mono text-[var(--code-foreground)]">ManagerBasedRlEnv</code> 时一次性做完，换取训练循环中极致的 GPU 吞吐量。
+          </p>
+        </div>
+        <div id="startup-steps" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Critical Rules Summary -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <h3 class="text-sm font-bold">贯穿全系统的 4 条数据流铁律</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold text-[var(--chart-1)]">1. 零拷贝共享显存 (TorchArray)</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              <code class="font-mono text-[var(--code-foreground)]">sim.data.qpos</code> 等字段底层是 NVIDIA Warp GPU 数组，通过 <code class="font-mono text-[var(--code-foreground)]">wp.to_torch()</code> 零拷贝映射为 PyTorch Tensor。所有 Manager 读写 <code class="font-mono text-[var(--code-foreground)]">EntityData</code> 都不发生 CPU↔GPU 搬运。
+            </p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold text-[var(--warning)]">2. 写状态与读衍生量的 forward() 红线</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              写入 <code class="font-mono text-[var(--code-foreground)]">qpos / qvel</code> 后，衍生量（<code class="font-mono text-[var(--code-foreground)]">xpos</code>、<code class="font-mono text-[var(--code-foreground)]">root_link_pose_w</code>、<code class="font-mono text-[var(--code-foreground)]">projected_gravity_b</code>）不会自动更新，必须等 <code class="font-mono text-[var(--code-foreground)]">sim.forward()</code> 跑完才生效。
+            </p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold text-[var(--success)]">3. env 是 8 大 Manager 的共享黑板</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              Manager 之间不互相直接传大张量，而是统一通过 <code class="font-mono text-[var(--code-foreground)]">env</code> 读取共享状态：物理看 <code class="font-mono text-[var(--code-foreground)]">env.scene["robot"].data</code>，目标看 <code class="font-mono text-[var(--code-foreground)]">env.command_manager</code>，动作历史看 <code class="font-mono text-[var(--code-foreground)]">env.action_manager</code>。
+            </p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold text-[var(--chart-4)]">4. DR 按需展开，保护显存与带宽</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              <code class="font-mono text-[var(--code-foreground)]">sim.model</code> 默认全环境共享 1 份 <code class="font-mono text-[var(--code-foreground)]">[1, ...]</code>；只有被 <code class="font-mono text-[var(--code-foreground)]">EventManager</code> 注册了域随机化的字段（如 <code class="font-mono text-[var(--code-foreground)]">geom_friction</code>），才会调用 <code class="font-mono text-[var(--code-foreground)]">expand_model_fields()</code> 扩成 <code class="font-mono text-[var(--code-foreground)]">[N, ...]</code> 并重录 CUDA Graph。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // DATA DEFINITIONS (100% grounded in mjlab source code)
+    // =========================================================================
+    const STEPS = [
+      {
+        id: 1,
+        short: "① 动作预处理",
+        title: "ActionManager 接收并预处理策略动作",
+        file: "src/mjlab/envs/manager_based_rl_env.py:435  →  managers/action_manager.py",
+        route: "PPO Actor action [N, A]  ──▶  ActionManager (历史缓冲 + processed_action)",
+        tag: "策略步开头 · 1次/step",
+        cudaGraph: false,
+        code: `self.extras["log"] = dict()\nself.action_manager.process_action(action.to(self.device))`,
+        reads: [
+          "PPO 策略网络输出的原始归一化动作 action [N, A]（已在 RslRlVecEnvWrapper 中按 clip_actions 限幅）"
+        ],
+        writes: [
+          "ActionManager.prev_prev_action ← 旧 prev_action；prev_action ← 旧 action；action ← 新 action",
+          "每个 ActionTerm 切分对应维度切片，计算 processed_action = clip(raw * scale + offset)",
+          "清空本步日志字典 env.extras['log']"
+        ],
+        flow: "processed_action 马上流入第 ② 步的 decimation 物理子步循环；3 帧动作历史将在第 ③ 步被 RewardManager（action_rate_l2 / action_acc_l2）和第 ⑦ 步的 ObservationManager（last_action）读取。",
+        tip: "注意此时还没往 MuJoCo 写任何控制指令！process_action 每个策略步只跑 1 次，负责切片、缩放、偏置和记录 3 帧历史。",
+        nodes: {
+          "ppo": "read",
+          "actmgr": "write",
+          "envbuf": "write"
+        },
+        fields: {
+          "field-ppo-action": "read",
+          "field-act-hist": "write",
+          "field-act-proc": "write",
+          "field-env-log": "write"
+        }
+      },
+      {
+        id: 2,
+        short: "② 物理子步循环",
+        title: "Decimation 循环：写入控制目标 + MuJoCo Warp 推进物理",
+        file: "src/mjlab/envs/manager_based_rl_env.py:437-443  →  sim/sim.py",
+        route: "ActionManager  ──▶  EntityData.target  ──▶  sim.data.ctrl  ──▶  sim.step() [× decimation]",
+        tag: "重复 decimation 次 (如 4×0.005s = 0.02s)",
+        cudaGraph: true,
+        code: `for _ in range(self.cfg.decimation):\n    self.action_manager.apply_action()      # 写 EntityData target\n    self.scene.write_data_to_sim()          # Actuator 算 ctrl 写进 sim.data\n    self.sim.step()                         # CUDA Graph 物理积分\n    self.scene.update(dt=self.physics_dt)   # 更新传感器/执行器状态\n    self.metrics_manager.compute_substep()`,
+        reads: [
+          "ActionManager.processed_action 与 EntityData.encoder_bias（JointPositionAction 自动扣掉编码器零偏）",
+          "sim.model（质量、摩擦、阻尼等物理参数）与当前 sim.data.qpos / qvel"
+        ],
+        writes: [
+          "EntityData.joint_pos_target / vel_target / effort_target（每个子步都写，支持 DifferentialIK 逐子步追踪）",
+          "sim.data.ctrl [N, nu]（执行器将目标转成 MuJoCo 控制输入）",
+          "sim.data.qpos [N, nq] 与 sim.data.qvel [N, nv]（物理引擎积分推进到下一物理时刻）",
+          "MetricsManager 子步统计缓存"
+        ],
+        flow: "循环跑完 decimation 步后，所有 N 个平行世界都推进了完整的 step_dt（如 0.02s），新物理状态停留在 sim.data.qpos / qvel 中，等待第 ③ 步结算终止和奖励。",
+        tip: "关键细节：MuJoCo 的 mj_step 是先做前向运动学再积分，所以刚出循环时 xpos/xquat/cvel 比 qpos 滞后 1 个物理子步（~5ms）。mjlab 刻意不在这里多跑一次 forward()，而是留到第 ⑥ 步 reset 后统一只跑 1 次 forward()，大幅提速！",
+        nodes: {
+          "actmgr": "read",
+          "ent-targets": "rw",
+          "sim-model": "read",
+          "sim-state": "rw",
+          "sensors": "write",
+          "metmgr": "write"
+        },
+        fields: {
+          "field-act-proc": "read",
+          "field-ent-jpos-t": "rw",
+          "field-ent-bias": "read",
+          "field-ent-act": "rw",
+          "field-mod-dr": "read",
+          "field-mod-jnt": "read",
+          "field-dat-ctrl": "rw",
+          "field-dat-q": "rw",
+          "field-met-avg": "write"
+        }
+      },
+      {
+        id: 3,
+        short: "③ 结算终止与奖励",
+        title: "计算 Termination、Reward 和 Metrics（基于刚跑完的步末状态）",
+        file: "src/mjlab/envs/manager_based_rl_env.py:446-457",
+        route: "EntityData + Action历史 + Command  ──▶  Termination / Reward / Metrics  ──▶  env buffers",
+        tag: "Reset 前结算 · 产出 RL 标量信号",
+        cudaGraph: false,
+        code: `self.episode_length_buf += 1\nself.reset_buf = self.termination_manager.compute()\nself.reset_terminated = self.termination_manager.terminated\nself.reset_time_outs = self.termination_manager.time_outs\nself.reward_buf = self.reward_manager.compute(dt=self.step_dt)\nself.metrics_manager.compute()`,
+        reads: [
+          "EntityData（如 projected_gravity_b 判摔倒、joint_pos/vel 算惩罚、root_link_lin_vel_b 算速度跟踪）",
+          "ActionManager（action / prev_action / prev_prev_action 用于 action_rate_l2 和 action_acc_l2）",
+          "CommandManager.command（当前目标速度/姿态，算跟踪奖励）",
+          "env.episode_length_buf（判断 time_out）与 reset_terminated（供 rewards.is_terminated / is_alive 使用）"
+        ],
+        writes: [
+          "env.episode_length_buf [N]（全员 +1）",
+          "env.reset_terminated [N] (bool)、env.reset_time_outs [N] (bool)、env.reset_buf [N] (二者取或)",
+          "env.reward_buf [N] = Σ(weight × term_val × step_dt)，并累加进 RewardManager._episode_sums",
+          "MetricsManager 的回合累计缓冲"
+        ],
+        flow: "reset_buf 决定第 ⑤ 步哪些环境需要重置；reward_buf、reset_terminated、reset_time_outs 暂存在 env 上，最终在第 ⑧ 步一起返回给 PPO！",
+        tip: "注意顺序！必须先算 Termination 再算 Reward，因为内置奖励 is_alive 和 is_terminated 需要读本步刚刚判出来的终止结果。",
+        nodes: {
+          "ent-derived": "read",
+          "actmgr": "read",
+          "cmdmgr": "read",
+          "termmgr": "write",
+          "rewmgr": "write",
+          "metmgr": "write",
+          "envbuf": "rw"
+        },
+        fields: {
+          "field-ent-jpos": "read",
+          "field-ent-grav": "read",
+          "field-ent-pose": "read",
+          "field-act-hist": "read",
+          "field-cmd-val": "read",
+          "field-term-out": "write",
+          "field-rew-sum": "write",
+          "field-rew-ep": "write",
+          "field-met-avg": "write",
+          "field-env-len": "rw",
+          "field-env-term": "write",
+          "field-env-trunc": "write",
+          "field-env-rew": "write"
+        }
+      },
+      {
+        id: 4,
+        short: "④ 局中事件干扰",
+        title: "触发 mode='step' 和 mode='interval' 事件（外力推搡 / 参数漂移）",
+        file: "src/mjlab/envs/manager_based_rl_env.py:462-465",
+        route: "EventManager (step / interval)  ──▶  原地修改 sim.data / sim.model",
+        tag: "作用在 Reset 之前",
+        cudaGraph: false,
+        code: `if "step" in self.event_manager.available_modes:\n    self.event_manager.apply(mode="step", dt=self.step_dt)\nif "interval" in self.event_manager.available_modes:\n    self.event_manager.apply(mode="interval", dt=self.step_dt)`,
+        reads: [
+          "各事件内部倒计时器（interval 模式的独立计时器 / apply_body_impulse 的持续与冷却计时器）",
+          "EntityData 当前速度/状态（如 push_by_setting_velocity 在当前速度上叠加增量）"
+        ],
+        writes: [
+          "sim.data.qvel [N, nv]（速度推搡事件直接改机身速度）",
+          "sim.data.xfrc_applied [N, nbody, 6]（apply_body_impulse / external_force_torque 写入外部力与力矩）",
+          "sim.model（如果有按 interval 周期漂移的域随机化参数）"
+        ],
+        flow: "写进去的扰动会在第 ⑥ 步 sim.forward() 同步后，立即体现在第 ⑦ 步的观测里，并在下一步物理积分中把机器人推歪！",
+        tip: "为什么放在 Auto-Reset 之前？这样无论开启还是关闭 auto_reset，局中事件触发的时机都与手动 reset 流程完全一致；刚被重置的新回合也不会莫名其妙一出生就被推一脚。",
+        nodes: {
+          "evtmgr": "rw",
+          "sim-state": "write",
+          "sim-model": "write"
+        },
+        fields: {
+          "field-evt-modes": "rw",
+          "field-dat-q": "write",
+          "field-dat-xfrc": "write",
+          "field-mod-dr": "write"
+        }
+      },
+      {
+        id: 5,
+        short: "⑤ 自动重置环境",
+        title: "Auto-Reset：仅重置死掉/超时的 reset_env_ids 并汇总日志",
+        file: "src/mjlab/envs/manager_based_rl_env.py:468-472 & 580-618",
+        route: "Curriculum + Event('reset') + 8×Manager.reset  ──▶  sim.data[reset_ids] & extras['log']",
+        tag: "仅对 reset_env_ids 切片生效",
+        cudaGraph: false,
+        code: `reset_env_ids = self.reset_buf.nonzero(as_tuple=False).squeeze(-1)\nif self.cfg.auto_reset and len(reset_env_ids) > 0:\n    self._reset_idx(reset_env_ids)          # 课程 → sim/scene → reset事件 → 8大Manager重置\n    self.scene.write_data_to_sim(env_ids=reset_env_ids)`,
+        reads: [
+          "env.reset_buf（筛选出本步需要重置的环境下标 reset_env_ids）",
+          "RewardManager._episode_sums / MetricsManager 累计值（用来计算本局均值日志）",
+          "EntityData.default_root_state / default_joint_pos（复位基准姿态）"
+        ],
+        writes: [
+          "CurriculumManager：根据本局表现调整 reset_env_ids 对应的地形等级或任务难度",
+          "EventManager('reset')：把默认/随机位姿直接写进 sim.data.qpos / qvel（以及回合级 DR 写进 sim.model）",
+          "所有 8 个 Manager.reset(reset_env_ids)：清空动作历史、观测历史/延迟缓冲、计时器，并把 Episode_Reward/* 等写入 env.extras['log']",
+          "env.episode_length_buf[reset_env_ids] = 0"
+        ],
+        flow: "此时 reset_env_ids 的 qpos/qvel 已经是崭新的开局状态，但它的衍生运动学 xpos/projected_gravity 还是旧的——正好交给第 ⑥ 步统一刷新！",
+        tip: "注意！不要在 mode='reset' 的事件函数里写完 qpos 又立刻去读 root_link_pose_w 或 projected_gravity_b，因为此时还没调用第 ⑥ 步的 sim.forward()！",
+        nodes: {
+          "envbuf": "rw",
+          "curmgr": "write",
+          "evtmgr": "read",
+          "actmgr": "write",
+          "obsmgr": "write",
+          "rewmgr": "rw",
+          "termmgr": "write",
+          "cmdmgr": "write",
+          "metmgr": "rw",
+          "sim-state": "write",
+          "sim-model": "write"
+        },
+        fields: {
+          "field-env-len": "write",
+          "field-env-log": "write",
+          "field-cur-lvl": "write",
+          "field-evt-modes": "read",
+          "field-act-hist": "write",
+          "field-obs-buf": "write",
+          "field-rew-ep": "rw",
+          "field-cmd-val": "write",
+          "field-cmd-tmr": "write",
+          "field-dat-q": "write",
+          "field-dat-ctrl": "write",
+          "field-mod-dr": "write"
+        }
+      },
+      {
+        id: 6,
+        short: "⑥ 全场 Forward 刷新",
+        title: "单次 sim.forward()：从最新 qpos/qvel 同步全宇宙衍生量",
+        file: "src/mjlab/envs/manager_based_rl_env.py:478  →  sim/sim.py",
+        route: "sim.data.qpos / qvel  ──▶  sim.forward() [CUDA Graph]  ──▶  xpos / xquat / cvel / EntityData 衍生属性",
+        tag: "一箭双雕 · 仅 1 次 GPU 前向",
+        cudaGraph: true,
+        code: `self.sim.forward()`,
+        reads: [
+          "全场最新的 sim.data.qpos [N, nq] 和 sim.data.qvel [N, nv]（含没重置环境的步末态 + 刚重置环境的开局态）",
+          "sim.model（含刚做完 DR 的模型参数）"
+        ],
+        writes: [
+          "sim.data.xpos / xquat / site_xpos / cvel / subtree_com 等所有运动学与动力学衍生数组",
+          "由此让 EntityData 的只读属性（root_link_pose_w、projected_gravity_b、root_link_lin_vel_b 等）全部变成最新值！"
+        ],
+        flow: "所有物理衍生量现已 100% 同步最新，立即供第 ⑦ 步的 CommandManager、传感器和 ObservationManager 读取！",
+        tip: "这是 mjlab 性能设计最漂亮的一笔：原本需要“物理步后 forward 一次 + reset 后 forward 一次”，合并成这里单次 CUDA Graph forward，同时消除两批环境的滞后！",
+        nodes: {
+          "sim-model": "read",
+          "sim-state": "read",
+          "sim-derived": "write",
+          "ent-derived": "write"
+        },
+        fields: {
+          "field-dat-q": "read",
+          "field-dat-kin": "write",
+          "field-ent-jpos": "write",
+          "field-ent-grav": "write",
+          "field-ent-pose": "write"
+        }
+      },
+      {
+        id: 7,
+        short: "⑦ 指令·传感·组装观测",
+        title: "更新指令 → 刷新传感器 → ObservationManager 过 6 步流水线",
+        file: "src/mjlab/envs/manager_based_rl_env.py:482-491",
+        route: "CommandMgr + sim.sense() + EntityData  ──▶  ObservationManager (6步流水线)  ──▶  env.obs_buf",
+        tag: "组装下一帧策略输入",
+        cudaGraph: true,
+        code: `command_dt[reset_env_ids] = 0.0\nself.command_manager.compute(dt=command_dt)\nself.sim.sense()  # CUDA Graph 刷新 sensordata\nself.obs_buf = self.observation_manager.compute(update_history=True)`,
+        reads: [
+          "EntityData（最新 projected_gravity_b、joint_pos_rel、base_ang_vel 等）",
+          "ActionManager.action（供 last_action 观测读取）",
+          "CommandManager.command（供 generated_commands 读取）",
+          "sim.data.sensordata & Scene.sensors（IMU / RayCast height_scan / 接触力传感器）"
+        ],
+        writes: [
+          "CommandManager：非重置环境扣减 time_left（到 0 则重采新目标）；刚重置环境传 dt=0 保持满倒计时",
+          "sim.data.sensordata [N, ns]（由 sim.sense() GPU 图刷新）",
+          "ObservationManager 内部 delay 环形缓冲与 history 栈（对刚重置环境已用第 0 帧自动回填）",
+          "env.obs_buf = {'actor': [N, D_a], 'critic': [N, D_c]}"
+        ],
+        flow: "新鲜出炉的 obs_buf（注意：刚重置的环境已经是新回合第 0 帧观测！）立即在第 ⑧ 步连同第 ③ 步算好的 reward/done 一起交出。",
+        tip: "记住 6 步流水线铁序：compute → noise (受 enable_corruption 门控) → clip → scale → delay → history（term-major 展平）！",
+        nodes: {
+          "cmdmgr": "rw",
+          "sim-derived": "rw",
+          "sensors": "read",
+          "ent-derived": "read",
+          "actmgr": "read",
+          "obsmgr": "rw",
+          "envbuf": "write"
+        },
+        fields: {
+          "field-cmd-val": "rw",
+          "field-cmd-tmr": "rw",
+          "field-dat-sen": "rw",
+          "field-sen-builtin": "read",
+          "field-sen-ray": "read",
+          "field-ent-jpos": "read",
+          "field-ent-grav": "read",
+          "field-ent-pose": "read",
+          "field-act-hist": "read",
+          "field-obs-pipe": "rw",
+          "field-obs-buf": "rw",
+          "field-env-obs": "write"
+        }
+      },
+      {
+        id: 8,
+        short: "⑧ 交付 PPO 训练",
+        title: "RslRlVecEnvWrapper 格式转换 → 写入 PPO RolloutStorage",
+        file: "src/mjlab/rl/vecenv_wrapper.py:72-89  →  rsl_rl OnPolicyRunner",
+        route: "env (obs, rew, term, trunc, extras)  ──▶  RslRlVecEnvWrapper  ──▶  PPO RolloutStorage",
+        tag: "闭环完成 · 准备下一步推理",
+        cudaGraph: false,
+        code: `obs_dict, rew, terminated, truncated, extras = self.env.step(actions)\ndones = (terminated | truncated).to(dtype=torch.long)\nif not self.cfg.is_finite_horizon:\n    extras["time_outs"] = truncated\nreturn TensorDict(obs_dict, batch_size=[self.num_envs]), rew, dones, extras`,
+        reads: [
+          "env.obs_buf、env.reward_buf [N]、env.reset_terminated [N]、env.reset_time_outs [N]、env.extras"
+        ],
+        writes: [
+          "TensorDict(obs_dict, batch_size=[N])（把 actor / critic 张量打包）",
+          "dones [N] (long) = terminated | truncated",
+          "extras['time_outs'] = truncated（当 is_finite_horizon=False 时，告诉 PPO 对超时状态做 Value Bootstrapping！）",
+          "PPO 的 RolloutStorage：存入 (obs_t, action_t, reward_t, done_t, value_t, log_prob_t)；攒满 num_steps_per_env（如 24 步）后计算 GAE 并反向传播更新 Actor/Critic 权重！"
+        ],
+        flow: "Actor 立即读取新返回的 obs['actor'] 推理出下一拍 action [N, A]，回到第 ① 步开启下一轮循环！",
+        tip: "整条链路从 MuJoCo Warp 显存 → PyTorch Tensor → PPO 反向传播全程留在 GPU 上，零 CPU 拷贝，这就是 mjlab 能同时跑几千个环境依然飞快的原因！",
+        nodes: {
+          "envbuf": "read",
+          "wrapper": "rw",
+          "ppo": "write"
+        },
+        fields: {
+          "field-env-obs": "read",
+          "field-env-rew": "read",
+          "field-env-term": "read",
+          "field-env-trunc": "read",
+          "field-env-log": "read",
+          "field-wrap-td": "write",
+          "field-wrap-dones": "write",
+          "field-wrap-to": "write",
+          "field-ppo-rollout": "write",
+          "field-ppo-action": "read"
+        }
+      }
+    ];
+
+    const CLASS_CARDS = [
+      {
+        layer: "config",
+        layerLabel: "第 0 层 · 静态配置",
+        name: "ManagerBasedRlEnvCfg",
+        file: "src/mjlab/envs/manager_based_rl_env.py",
+        role: "整套环境的唯一扁平总蓝图（dataclass）。只存配置参数，不存运行时显存张量。",
+        fields: [
+          { k: "sim: SimulationCfg", v: "物理步长 timestep、求解器迭代次数、nconmax/njmax" },
+          { k: "scene: SceneCfg", v: "必填！num_envs、地形、实体字典、传感器字典" },
+          { k: "decimation / episode_length_s", v: "控制步频 = 1/(timestep×decimation)，最大步数自动换算" },
+          { k: "is_finite_horizon / scale_rewards_by_dt", v: "控制超时 bootstrap 与奖励按 step_dt 缩放" },
+          { k: "8 个 Manager 字典", v: "observations / actions / rewards / terminations / events / commands / curriculum / metrics" }
+        ]
+      },
+      {
+        layer: "sim",
+        layerLabel: "第 1 层 · GPU 物理引擎",
+        name: "Simulation (mjwarp.Model + mjwarp.Data)",
+        file: "src/mjlab/sim/sim.py",
+        role: "GPU 物理世界本体。用 MuJoCo Warp 并行模拟 N 个世界，并用 CUDA Graph 录制加速。",
+        fields: [
+          { k: "mj_model: mujoco.MjModel", v: "CPU 端原始编译模型（用于可视化与元数据）" },
+          { k: "model: mjwarp.Model", v: "GPU 静态参数；默认 [1, ...]，DR 字段按需 expand 为 [N, ...]" },
+          { k: "data.qpos / data.qvel", v: "[N, nq] / [N, nv] 核心广义坐标与速度（状态真相）" },
+          { k: "data.ctrl / data.xfrc_applied", v: "[N, nu] 执行器输入 / [N, nbody, 6] 外力与外力矩" },
+          { k: "data.xpos / xquat / cvel / sensordata", v: "衍生运动学与传感器数组（必须经 forward()/sense() 刷新）" }
+        ]
+      },
+      {
+        layer: "sim",
+        layerLabel: "第 1 层 · 零拷贝桥梁",
+        name: "TorchArray",
+        file: "src/mjlab/sim/sim_data.py",
+        role: "连接 NVIDIA Warp 数组与 PyTorch Tensor 的零拷贝代理类。",
+        fields: [
+          { k: "_wp_array: wp.array", v: "MuJoCo Warp 在 GPU 上分配的原始显存块" },
+          { k: "_tensor: torch.Tensor", v: "通过 wp.to_torch() 共享同一块显存的 PyTorch 视图" },
+          { k: "__torch_function__ / __setitem__", v: "拦截 PyTorch 运算与赋值，自动对齐 CUDA Stream 且不破坏 CUDA Graph" }
+        ]
+      },
+      {
+        layer: "scene",
+        layerLabel: "第 2 层 · 场景与实体",
+        name: "Scene & Entity",
+        file: "src/mjlab/scene/scene.py  |  entity/entity.py",
+        role: "负责拼装 MJCF XML、管理多个 Entity（机器人/物体/地形）与自定义 Sensor。",
+        fields: [
+          { k: "scene.entities: dict[str, Entity]", v: "通过 env.scene['robot'] 拿到机器人对象" },
+          { k: "scene.sensors: dict[str, Sensor]", v: "RayCast / Contact / BuiltinSensor 统一管理" },
+          { k: "scene.env_origins: Tensor [N, 3]", v: "每个并行环境在世界坐标系中的出生原点（网格/地形块）" },
+          { k: "scene.write_data_to_sim()", v: "调用每个 Entity 的 Actuator，把 target 算成 ctrl 写进 sim.data" }
+        ]
+      },
+      {
+        layer: "scene",
+        layerLabel: "第 2 层 · 核心数据门面",
+        name: "EntityData",
+        file: "src/mjlab/entity/data.py",
+        role: "你写奖励/观测/事件时最常打交道的类！把裸 sim.data 切片翻译成语义清晰的机器人属性。",
+        fields: [
+          { k: "indexing: EntityIndexing", v: "缓存该实体的 qpos/qvel/body/joint/actuator 下标，避免运行时查名字" },
+          { k: "joint_pos_target / vel / effort", v: "[N, num_joints] 由 ActionManager 写入的控制目标缓存" },
+          { k: "default_root_state / default_joint_pos", v: "默认初始位姿，供 reset 与 use_default_offset=True 使用" },
+          { k: "encoder_bias [N, num_joints]", v: "DR 随机的编码器零偏：读 joint_pos_biased 加它，写位置目标减它" },
+          { k: "projected_gravity_b / root_link_pose_w", v: "只读衍生属性（实时从 sim.data 切片/四元数变换，依赖 forward()）" }
+        ]
+      },
+      {
+        layer: "manager",
+        layerLabel: "第 3 层 · 环境大总管",
+        name: "ManagerBasedRlEnv",
+        file: "src/mjlab/envs/manager_based_rl_env.py",
+        role: "驱动整个 MDP 步进与重置的大总管，也是 8 大 Manager 的共享数据总线。",
+        fields: [
+          { k: "obs_buf: dict[str, Tensor]", v: "如 {'actor': [N, Da], 'critic': [N, Dc]}" },
+          { k: "reward_buf: Tensor [N]", v: "本步加权总奖励（默认已乘 step_dt）" },
+          { k: "reset_terminated / reset_time_outs [N]", v: "bool 张量，严格区分失败终止与正常截断" },
+          { k: "episode_length_buf: Tensor [N]", v: "每个环境当前回合已走过的策略步数" },
+          { k: "extras['log']: dict", v: "本步有环境 reset 时汇总出的 Episode_Reward/* 等监控曲线" }
+        ]
+      },
+      {
+        layer: "manager",
+        layerLabel: "第 3 层 · 8 大 Manager 内部状态",
+        name: "Managers 内部缓冲速查",
+        file: "src/mjlab/managers/*.py",
+        role: "各自保管专属时序缓冲与配置，按统一生命周期被 ManagerBasedRlEnv 调度。",
+        fields: [
+          { k: "ActionManager", v: "action / prev_action / prev_prev_action [N, A]；reset 时清零" },
+          { k: "ObservationManager", v: "每组/每项的 delay 环形缓冲 + history 堆叠缓冲；reset 时用第 0 帧回填" },
+          { k: "RewardManager", v: "_episode_sums（回合累计，reset 时除以 max_episode_length_s 记日志）" },
+          { k: "CommandManager", v: "command [N, C] 当前目标张量 + time_left [N] 重采样倒计时" },
+          { k: "EventManager", v: "domain_randomization_fields 清单 + interval 计时器 + reset 节流计数" }
+        ]
+      },
+      {
+        layer: "rl",
+        layerLabel: "第 4 层 · RL 算法接口",
+        name: "RslRlVecEnvWrapper & OnPolicyRunner",
+        file: "src/mjlab/rl/vecenv_wrapper.py  |  rl/runner.py",
+        role: "把 mjlab 环境包装成 RSL-RL 标准的 VecEnv，驱动 PPO 采样与梯度更新。",
+        fields: [
+          { k: "TensorDict(obs_buf)", v: "将多组观测打包成带 batch_size=[N] 的 TensorDict，支持非对称 Actor/Critic" },
+          { k: "dones = (term | trunc).long()", v: "合并后的结束标志；同时把 trunc 放进 extras['time_outs'] 做 bootstrap" },
+          { k: "RolloutStorage [T, N, ...]", v: "收集 T 步（如 24 步）× N 环境（如 4096）的轨迹，算 GAE 后做多轮 mini-batch 更新" }
+        ]
+      }
+    ];
+
+    const STARTUP_PHASES = [
+      {
+        step: "Phase 1",
+        title: "Scene 拼装 MjSpec",
+        file: "scene.py",
+        desc: "加载机器人、物体、地形的 MJCF XML 到同一个 MjSpec，叠加 Python dataclass 配置（执行器、碰撞规则、传感器），在 CPU 编译出基础 MjModel。"
+      },
+      {
+        step: "Phase 2",
+        title: "上传 GPU 分配 mjwarp.Data",
+        file: "sim.py",
+        desc: "Simulation 通过 MuJoCo Warp 将模型上传至 GPU，一次性分配包含 N 个平行世界的 mjwarp.Data，并用 TorchArray 建立零拷贝 PyTorch 视图。"
+      },
+      {
+        step: "Phase 3",
+        title: "Scene 绑定实体索引表",
+        file: "entity/entity.py",
+        desc: "调用 scene.initialize()，为每个 Entity 生成 EntityIndexing（记录关节/刚体在全局 qpos/qvel 中的切片地址）并构造 EntityData。"
+      },
+      {
+        step: "Phase 4",
+        title: "加载 EventManager & 展开 DR 字段",
+        file: "manager_based_rl_env.py:308-311",
+        desc: "必须最先加载 EventManager！扫描所有注册的 DR 事件，调用 sim.expand_model_fields() 把涉及的模型字段从共享 [1,...] 扩成每环境独立 [N,...]。"
+      },
+      {
+        step: "Phase 5",
+        title: "录制 CUDA Graph & 加载其余 Manager",
+        file: "sim.py / load_managers()",
+        desc: "按新显存布局录制 step / forward / sense / reset 四个 CUDA Graph；依次构造 Command → Action → Observation（分配 history/delay 缓冲）→ Termination → Reward → Curriculum → Metrics。"
+      },
+      {
+        step: "Phase 6",
+        title: "触发 startup 事件 & 首次 reset()",
+        file: "load_managers() / vecenv_wrapper.py",
+        desc: "全场执行一次 mode='startup' 事件（如随机化连杆质量与脚底摩擦）；Wrapper 调用一次 env.reset() 拿到初始 TensorDict，正式进入 PPO 训练循环！"
+      }
+    ];
+
+    // =========================================================================
+    // STATE & RENDERING
+    // =========================================================================
+    let currentStepIdx = 0;
+    let playTimer = null;
+    let currentFilter = "all";
+
+    const ALL_NODES = [
+      "ppo", "wrapper", "envbuf",
+      "actmgr", "obsmgr", "rewmgr", "termmgr", "evtmgr", "cmdmgr", "curmgr", "metmgr",
+      "ent-targets", "ent-derived", "sensors",
+      "sim-model", "sim-state", "sim-derived"
+    ];
+
+    const ALL_FIELDS = [
+      "field-ppo-action", "field-ppo-rollout",
+      "field-wrap-td", "field-wrap-dones", "field-wrap-to",
+      "field-env-obs", "field-env-rew", "field-env-term", "field-env-trunc", "field-env-len", "field-env-log",
+      "field-act-hist", "field-act-proc",
+      "field-obs-pipe", "field-obs-buf",
+      "field-rew-sum", "field-rew-ep",
+      "field-term-out", "field-evt-modes",
+      "field-cmd-val", "field-cmd-tmr",
+      "field-cur-lvl", "field-met-avg",
+      "field-ent-jpos-t", "field-ent-bias", "field-ent-act",
+      "field-ent-jpos", "field-ent-grav", "field-ent-pose",
+      "field-sen-builtin", "field-sen-ray",
+      "field-mod-dr", "field-mod-jnt",
+      "field-dat-ctrl", "field-dat-q", "field-dat-xfrc",
+      "field-dat-kin", "field-dat-sen"
+    ];
+
+    function renderStepPills() {
+      const container = document.getElementById("step-pills");
+      container.innerHTML = STEPS.map((s, i) => {
+        const active = i === currentStepIdx;
+        return `<button onclick="goToStep(${i})" class="px-2 py-1.5 rounded-lg text-xs font-medium text-left border transition-colors cursor-pointer truncate ${
+          active
+            ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold"
+            : "bg-[var(--content)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--accent)]"
+        }">${s.short}</button>`;
+      }).join("");
+    }
+
+    function renderStep() {
+      const s = STEPS[currentStepIdx];
+      renderStepPills();
+
+      document.getElementById("step-counter").textContent = `Step ${s.id} / ${STEPS.length}`;
+      document.getElementById("banner-route").textContent = s.route;
+      document.getElementById("banner-tag").textContent = s.tag;
+
+      document.getElementById("detail-step-badge").textContent = s.short;
+      document.getElementById("detail-title").textContent = s.title;
+      document.getElementById("detail-file").textContent = s.file;
+      document.getElementById("detail-code").textContent = s.code;
+      document.getElementById("detail-flow").textContent = s.flow;
+      document.getElementById("detail-tip").textContent = s.tip;
+
+      const gpuBadge = document.getElementById("detail-gpu-badge");
+      gpuBadge.classList.toggle("hidden", !s.cudaGraph);
+
+      document.getElementById("detail-reads").innerHTML = s.reads.map(r => `<li>${escapeHtml(r)}</li>`).join("");
+      document.getElementById("detail-writes").innerHTML = s.writes.map(w => `<li>${escapeHtml(w)}</li>`).join("");
+
+      // Reset & apply node highlights
+      ALL_NODES.forEach(nid => {
+        const el = document.getElementById(`node-${nid}`);
+        const badge = document.getElementById(`badge-${nid}`);
+        el.classList.remove("state-read", "state-write", "state-rw", "state-dim");
+        badge.classList.add("hidden");
+        badge.classList.remove("badge-read", "badge-write", "badge-rw");
+
+        const st = s.nodes[nid];
+        if (st) {
+          el.classList.add(`state-${st}`);
+          badge.classList.remove("hidden");
+          badge.classList.add(`badge-${st}`);
+          badge.textContent = st === "read" ? "READ" : st === "write" ? "WRITE" : "R/W";
+        } else {
+          el.classList.add("state-dim");
+        }
+      });
+
+      // Reset & apply field pill highlights
+      ALL_FIELDS.forEach(fid => {
+        const el = document.getElementById(fid);
+        if (!el) return;
+        el.classList.remove("field-read", "field-write", "field-rw");
+        const st = s.fields[fid];
+        if (st) el.classList.add(`field-${st}`);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function goToStep(idx) {
+      currentStepIdx = (idx + STEPS.length) % STEPS.length;
+      renderStep();
+    }
+
+    function nextStep() { goToStep(currentStepIdx + 1); }
+    function prevStep() { goToStep(currentStepIdx - 1); }
+
+    function togglePlay() {
+      const btn = document.getElementById("play-btn");
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        btn.textContent = "▶ 自动播放";
+      } else {
+        btn.textContent = "⏸ 暂停播放";
+        playTimer = setInterval(() => nextStep(), 2600);
+      }
+    }
+
+    function switchTab(tab) {
+      ["flow", "classes", "startup"].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+          btn.classList.add("tab-active");
+          btn.classList.remove("bg-[var(--content)]", "text-[var(--foreground)]");
+        } else {
+          btn.classList.remove("tab-active");
+          btn.classList.add("bg-[var(--content)]", "text-[var(--foreground)]");
+        }
+      });
+    }
+
+    // Jump from clicking a node on the board directly to its class card
+    function inspectNode(nodeKey) {
+      const mapLayer = {
+        ppo: "rl", wrapper: "rl",
+        envbuf: "manager", actmgr: "manager", obsmgr: "manager", rewmgr: "manager",
+        termmgr: "manager", evtmgr: "manager", cmdmgr: "manager", curmgr: "manager", metmgr: "manager",
+        entitydata: "scene", sensors: "scene",
+        sim: "sim"
+      };
+      const layer = mapLayer[nodeKey] || "all";
+      switchTab("classes");
+      filterClasses(layer);
+    }
+
+    function filterClasses(layer) {
+      currentFilter = layer;
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        const active = btn.dataset.filter === layer;
+        if (active) {
+          btn.classList.add("tab-active");
+          btn.classList.remove("bg-[var(--content)]");
+        } else {
+          btn.classList.remove("tab-active");
+          btn.classList.add("bg-[var(--content)]");
+        }
+      });
+      renderClasses();
+    }
+
+    function renderClasses() {
+      const grid = document.getElementById("classes-grid");
+      const list = currentFilter === "all"
+        ? CLASS_CARDS
+        : CLASS_CARDS.filter(c => c.layer === currentFilter);
+
+      grid.innerHTML = list.map(c => `
+        <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+            <div>
+              <span class="text-xs font-mono text-[var(--primary)] font-semibold">${escapeHtml(c.layerLabel)}</span>
+              <h3 class="text-sm font-bold font-mono text-[var(--foreground)] mt-0.5">${escapeHtml(c.name)}</h3>
+            </div>
+            <span class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">${escapeHtml(c.file)}</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(c.role)}</p>
+          <div class="space-y-1.5">
+            ${c.fields.map(f => `
+              <div class="p-2 rounded-lg bg-[var(--content)] border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2 text-xs">
+                <code class="font-mono font-semibold text-[var(--code-foreground)] shrink-0">${escapeHtml(f.k)}</code>
+                <span class="text-[var(--muted-foreground)]">${escapeHtml(f.v)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function renderStartup() {
+      const container = document.getElementById("startup-steps");
+      container.innerHTML = STARTUP_PHASES.map(p => `
+        <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">${escapeHtml(p.step)}</span>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">${escapeHtml(p.file)}</span>
+          </div>
+          <h3 class="text-sm font-bold text-[var(--foreground)] pt-0.5">${escapeHtml(p.title)}</h3>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(p.desc)}</p>
+        </div>
+      `).join("");
+    }
+
+    // Keyboard shortcuts for smooth classroom walkthrough
+    document.addEventListener("keydown", (e) => {
+      if (document.getElementById("panel-flow").classList.contains("hidden")) return;
+      if (e.key === "ArrowRight") nextStep();
+      if (e.key === "ArrowLeft") prevStep();
+    });
+
+    // Init
+    renderStep();
+    renderClasses();
+    renderStartup();
+  </script>
+</body>
+</html>

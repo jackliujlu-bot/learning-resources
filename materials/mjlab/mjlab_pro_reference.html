@@ -104,7 +104,7 @@
       <div class="flex items-center gap-2.5 flex-wrap">
         <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">mjlab Pro Reference</span>
         <h1 class="text-base font-bold tracking-tight">机器人 GPU 强化学习框架 · 专业工程完全参考手册</h1>
-        <span class="px-1.5 py-0.5 rounded text-xs font-mono b-green">源码校对版</span>
+        <span class="px-1.5 py-0.5 rounded text-xs font-mono b-green">源码校对 + 盲点补强版</span>
       </div>
 
       <!-- Global Multi-Word Tokenized Search -->
@@ -535,53 +535,100 @@ RewardTermCfg(func=joint_vel_l2, weight=-1e-3)`)}
         id: "memory",
         num: "02",
         title: "物理内存模型与 EntityData 全接口",
-        short: "sim.data · qpos/qvel 坐标系 · cvel · joint_torques 坑 · 瞬移 vs 驱动",
-        keywords: "sim.data sim.model qpos qvel nq nv nsensordata free ball 四元数 错位 cvel EntityData property 副本 joint_torques actuator_force qfrc_actuator write_joint_state_to_sim set_joint_position_target write_external_wrench_to_sim root_link root_com",
+        short: "2D/3D 原因 · 四元数/6D 旋转 · cvel 换算 · xpos/xipos · 瞬移 vs 驱动",
+        keywords: "sim.data sim.model qpos qvel nq nv nsensordata free ball 四元数 6D 旋转矩阵 前两列 projected_gravity 错位 cvel subtree_com unsqueeze 广播 xpos xipos xfrc_applied 功率 功 力矩 EntityData property 副本 joint_torques actuator_force qfrc_actuator write_joint_state_to_sim set_joint_position_target write_external_wrench_to_sim root_link root_com body_link",
         render: () => `
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
             <div class="pb-3 border-b border-[var(--card-border)]">
-              <span class="px-2 py-0.5 rounded text-xs font-mono b-green">02 · Memory & EntityData API</span>
-              <h2 class="text-lg font-bold mt-1">物理内存模型、EntityData 读写全表与两大高频陷阱</h2>
+              <span class="px-2 py-0.5 rounded text-xs font-mono b-green">02 · Memory, Rigid-Body Kinematics &amp; EntityData API</span>
+              <h2 class="text-lg font-bold mt-1">物理内存模型、刚体运动学换算（<code>cvel</code> / 旋转表示）与 EntityData 全表</h2>
             </div>
 
-            <div class="space-y-2">
-              <h3 class="text-sm font-bold">1. 全局唯一数据表 <code>sim.data</code>（2D / 3D 张量总览）</h3>
+            <div class="space-y-2.5">
+              <h3 class="text-sm font-bold">1. 全局唯一数据表 <code>sim.data</code>（为什么有的 2D、有的 3D？）</h3>
               <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
                 <table class="ref-table">
                   <thead><tr><th>核心字段</th><th>精确形状</th><th>分类</th><th>说明</th></tr></thead>
                   <tbody>
-                    <tr><td><code>sim.data.qpos</code></td><td><code>[N, nq]</code></td><td><span class="px-1.5 py-0.5 rounded b-green">原始状态</span></td><td>全局广义坐标（浮动基座 pos3+quat4、滑动位移、关节角拼接）</td></tr>
-                    <tr><td><code>sim.data.qvel</code></td><td><code>[N, nv]</code></td><td><span class="px-1.5 py-0.5 rounded b-green">原始状态</span></td><td>全局广义速度（<strong>注意坐标系！</strong>见下方第 2 条）</td></tr>
-                    <tr><td><code>sim.data.ctrl</code></td><td><code>[N, nu]</code></td><td><span class="px-1.5 py-0.5 rounded b-blue">控制输入</span></td><td>所有 MuJoCo 执行器实时控制输入（由 <code>scene.write_data_to_sim()</code> 写入）</td></tr>
-                    <tr><td><code>sim.data.xfrc_applied</code></td><td><code>[N, nbody, 6]</code></td><td><span class="px-1.5 py-0.5 rounded b-blue">外力输入</span></td><td>施加在各刚体上的 6D 外力/力矩（<strong>持续生效直至显式清零或 reset！</strong>）</td></tr>
-                    <tr><td><code>sim.data.xpos / xquat</code></td><td><code>[N, nbody, 3/4]</code></td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td>刚体世界坐标与四元数（依赖 <code>sim.forward()</code> 刷新）</td></tr>
-                    <tr><td><code>sim.data.cvel</code></td><td><code>[N, nbody, 6]</code></td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td>6D 空间速度：<code>[0:3]</code> 角速度，<code>[3:6]</code> 相对 <code>subtree_com</code> 的线速度；<code>EntityData</code> 自动换算成世界/机身系速度</td></tr>
-                    <tr><td><code>sim.data.sensordata</code></td><td><code>[N, nsensordata]</code></td><td><span class="px-1.5 py-0.5 rounded b-purple">原生传感</span></td><td>所有 MuJoCo 原生传感器平铺读数（由 <strong><code>sim.forward()</code></strong> 刷新，非 <code>sim.sense()</code>！）</td></tr>
+                    <tr><td><code>sim.data.qpos</code></td><td><code>[N, nq]</code> (2D)</td><td><span class="px-1.5 py-0.5 rounded b-green">原始状态</span></td><td>全局广义坐标（因不同关节位数不统一：<code>free</code>=7、<code>ball</code>=4、<code>hinge/slide</code>=1，只能平铺成 2D）</td></tr>
+                    <tr><td><code>sim.data.qvel</code></td><td><code>[N, nv]</code> (2D)</td><td><span class="px-1.5 py-0.5 rounded b-green">原始状态</span></td><td>全局广义速度（<code>free</code>=6、<code>ball</code>=3、<code>hinge/slide</code>=1；注意混合坐标系！）</td></tr>
+                    <tr><td><code>sim.data.ctrl</code></td><td><code>[N, nu]</code> (2D)</td><td><span class="px-1.5 py-0.5 rounded b-blue">控制输入</span></td><td>所有执行器实时控制输入（旋转关节 <code>hinge</code> 对应力矩 N·m，移动关节 <code>slide</code> 对应力 N；机械功率 <code>P = τ·q̇</code> 或 <code>F·v</code>，功 <code>W = ∫P dt</code>）</td></tr>
+                    <tr><td><code>sim.data.xfrc_applied</code></td><td><code>[N, nbody, 6]</code> (3D)</td><td><span class="px-1.5 py-0.5 rounded b-blue">外力输入</span></td><td>施加在各刚体上的 6D 虚拟外力/外力矩 <code>[fx,fy,fz, tx,ty,tz]</code>（模拟推搡/风吹/拉扯；像寄存器一样<strong>跨步持续生效直至显式清零或 reset！</strong>）</td></tr>
+                    <tr><td><code>sim.data.xpos / xipos</code></td><td><code>[N, nbody, 3]</code> (3D)</td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td><code>xpos</code>=刚体<strong>自身原点</strong>(关节安装点)世界坐标；<code>xipos</code>(多了 <code>i</code>=inertial)=刚体<strong>自身质心</strong>世界坐标（依赖 <code>sim.forward()</code> 刷新）</td></tr>
+                    <tr><td><code>sim.data.xquat / subtree_com</code></td><td><code>[N, nbody, 4/3]</code> (3D)</td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td>刚体世界系四元数 / 以该刚体为根的整棵子树总质心（取 <code>root_body_id</code> 即整台机器人总质心！）</td></tr>
+                    <tr><td><code>sim.data.cvel</code></td><td><code>[N, nbody, 6]</code> (3D)</td><td><span class="px-1.5 py-0.5 rounded b-amber">衍生运动学</span></td><td>6D 空间速度（世界轴对齐、原点在 <code>subtree_com</code>）：<code>[0:3]</code> 角速度，<code>[3:6]</code> 参考点在总质心的线速度（依赖 <code>sim.forward()</code> 刷新！）</td></tr>
+                    <tr><td><code>sim.data.sensordata</code></td><td><code>[N, nsensordata]</code> (2D)</td><td><span class="px-1.5 py-0.5 rounded b-purple">原生传感</span></td><td>所有 MuJoCo 原生传感器平铺读数（由 <strong><code>sim.forward()</code></strong> 刷新，非 <code>sim.sense()</code>！）</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                <strong>2D vs 3D 一句话规则：</strong>关节类型各异、每个关节占的数不统一，所以 <code>qpos/qvel</code> 只能平铺为 2D <code>[N, nq/nv]</code>；而每个刚体永远固定有 3 个位置 / 4 个四元数 / 6 个速度或外力，因此整齐排成 3D <code>[N, nbody, 3/4/6]</code>。
+              </p>
+            </div>
+
+            <div class="callout-warn rounded-lg p-3.5 text-xs space-y-2">
+              <div class="font-bold text-[var(--warning)]">2. <code>qpos</code> vs <code>qvel</code> 的双重陷阱 + 3D 朝向表示选型（四元数 vs 投影重力 vs 6D 旋转）</div>
+              <p class="text-[var(--foreground)] leading-relaxed">
+                ① <strong>维度错位与混合坐标系</strong>：<code>free</code> 关节朝向需 4 维四元数（无万向锁），但角速度只需 3 维，所以 <code>nq != nv</code> 且后续关节下标错一位；同时自由基座 <code>qvel[0:3]</code> 线速度在<strong>世界系</strong>，而 <code>qvel[3:6]</code> 角速度在<strong>机身系</strong>（<code>entity/data.py:133</code>）！
+              </p>
+              ${codeBlock(`# 12 关节四足机器狗内存排布：
+qpos [N, 19]:  [0:3] 机身 pos_w(3) | [3:7] 机身 quat_w(4)   | [7:19] 12 腿关节角
+qvel [N, 18]:  [0:3] 线速度 vel_w(3)| [3:6] 角速度 ang_b(3)! | [6:18] 12 腿关节速度`, "memory layout")}
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+                  <div class="font-bold text-[var(--code-foreground)]">物理引擎内部：四元数 (4D)</div>
+                  <p class="text-[var(--muted-foreground)]">没有欧拉角的万向锁奇点、插值/合成高效；但有<strong>双倍覆盖</strong>（<code>q</code> 和 <code>-q</code> 代表同一朝向），直接喂给神经网络可能跳变。</p>
+                </div>
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+                  <div class="font-bold text-[var(--success)]">喂策略首选 A：投影重力 (3D)</div>
+                  <p class="text-[var(--muted-foreground)]"><code>projected_gravity_b</code>（<code>[0,0,-1]</code> 转到机身系）。表达 roll/pitch 连续无跳变，<strong>不需要绝对航向 yaw 时首选</strong>（如足式平地/山地行走）。</p>
+                </div>
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--card-border)] space-y-1">
+                  <div class="font-bold text-[var(--chart-1)]">喂策略首选 B：6D 旋转 (前两列)</div>
+                  <p class="text-[var(--muted-foreground)]">取 3×3 旋转矩阵的<strong>前两列</strong>（因三列两两正交，任意两列叉乘即可唯一复原第三列，行业默认前两列）。连续无双倍覆盖，<strong>需要完整 3D 朝向含 yaw 时首选</strong>（如抓取/动作模仿）。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <h3 class="text-sm font-bold">3. <code>cvel</code> 如何算出真实速度？<code>unsqueeze(1)</code> 广播与命名铁律（<code>对象 + _w/_b</code>）</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                每次 <code>sim.forward()</code> 按严格顺序执行：<strong><code>kinematics</code> (算 <code>xpos/xipos</code>) → <code>com_pos</code> (算整机最新总质心 <code>subtree_com</code>) → <code>com_vel</code> (以 <code>subtree_com</code> 为参考原点、世界轴对齐算 <code>cvel</code>)</strong>。
+                因为刚体不变形，<strong>角速度只看坐标轴朝向、不挑参考点</strong>（<code>cvel[..., 0:3]</code> 直接等于世界系角速度！）；而<strong>线速度挑参考点</strong>，必须用叉乘把原点从总质心搬回目标点 <code>pos</code>：
+              </p>
+              ${codeBlock(`# src/mjlab/entity/data.py:20-31 & 313-319（以 4096 环境、13 刚体为例）
+pos         = self.data.xpos[:, body_ids]                          # [4096, 13, 3] 各刚体原点位置
+subtree_com = self.data.subtree_com[:, root_body_id].unsqueeze(1)  # [4096, 3] → 插1维变 [4096, 1, 3] 供广播！
+cvel        = self.data.cvel[:, body_ids]                          # [4096, 13, 6]
+
+ang_vel_c = cvel[..., 0:3]                                         # [4096, 13, 3] 世界系角速度（无需旋转）
+lin_vel_c = cvel[..., 3:6]                                         # [4096, 13, 3] 总质心参考点线速度
+offset    = subtree_com - pos                                      # [4096, 1, 3] 广播成 13 份逐刚体相减
+lin_vel_w = lin_vel_c - torch.cross(ang_vel_c, offset, dim=-1)     # 扣掉旋转速度差 → 真实世界系线速度！
+body_link_vel_w = torch.cat([lin_vel_w, ang_vel_c], dim=-1)        # [4096, 13, 6] 顺手重排为 [lin, ang]
+# 验算：质心在 (0,0,0.3) 不动，脚掌在 (0.5,0,0)，绕 Z 轴 ω=(0,0,2) 逆时针转：
+# offset=(-0.5,0,0.3) → ω×offset=(0,-1,0) → lin_vel_w=(0,0,0)-(0,-1,0)=(0,+1.0,0) m/s（正左甩出，v=ωr=1.0！）`, "python · cvel → body_link_vel_w")}
+              <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table class="ref-table">
+                  <thead><tr><th>命名规律：前面 = 算哪个零件，末尾 = 用哪套坐标轴</th><th>世界坐标系轴 (<code>_w</code>)</th><th>机身自己坐标系轴 (<code>_b</code>)</th><th>形状</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>机器人原点（根刚体，如骨盆 <code>pelvis</code> / 躯干 <code>trunk</code>）</strong><br/><span class="text-[var(--muted-foreground)]">即 13 个刚体里的第 0 号：<code>root_link_vel_w == body_link_vel_w[:, 0, :]</code></span></td><td><code>root_link_vel_w</code><br/><code>root_link_lin_vel_w</code> / <code>ang_vel_w</code></td><td><code>root_link_lin_vel_b</code> (前后/左右/上下)<br/><code>root_link_ang_vel_b</code> (roll/pitch/yaw，同 IMU)</td><td><code>[N, 6]</code><br/><code>[N, 3]</code></td></tr>
+                    <tr><td><strong>根刚体自身质心（仅机身这块零件的重心，用 <code>xipos</code>）</strong></td><td><code>root_com_vel_w</code> / <code>pose_w</code></td><td>—</td><td><code>[N, 6/7]</code></td></tr>
+                    <tr><td><strong>全部刚体零件（哪怕大腿斜了 45°，<code>_w</code> 仍按世界轴表达！）</strong></td><td><code>body_link_vel_w</code> / <code>body_com_vel_w</code></td><td>若需局部系，用各自 <code>body_link_quat_w</code> 逆旋转</td><td><code>[N, B, 6]</code></td></tr>
                   </tbody>
                 </table>
               </div>
             </div>
 
-            <div class="callout-warn rounded-lg p-3.5 text-xs space-y-2">
-              <div class="font-bold text-[var(--warning)]">2. <code>qpos</code> vs <code>qvel</code> 的双重陷阱：维度错位 + 混合坐标系！</div>
-              <p class="text-[var(--foreground)] leading-relaxed">
-                存在 <code>free</code> / <code>ball</code> 关节时：① 四元数占 4 维、角速度占 3 维，导致 <code>nq != nv</code> 且关节下标错一位；② <strong>MuJoCo 隐蔽约定（<code>entity/data.py:133</code>）</strong>：自由基座的 <code>qvel[0:3]</code> 线速度是<strong>世界坐标系（world frame）</strong>，而 <code>qvel[3:6]</code> 角速度却是<strong>机身坐标系（body frame）</strong>！
-              </p>
-              ${codeBlock(`# 12 关节四足机器狗内存排布：
-qpos [N, 19]:  [0:3] 机身 pos_w(3) | [3:7] 机身 quat_w(4)   | [7:19] 12 腿关节角
-qvel [N, 18]:  [0:3] 线速度 vel_w(3)| [3:6] 角速度 ang_b(3)! | [6:18] 12 腿关节速度
-# 👆 所以读写状态一律通过 EntityData / Entity 封装接口，避免手算下标与坐标系出错！`, "memory layout")}
-            </div>
-
             <div class="space-y-2">
-              <h3 class="text-sm font-bold">3. <code>EntityData</code> 命名约定 + <code>joint_torques</code> 经典陷阱</h3>
+              <h3 class="text-sm font-bold">4. <code>EntityData</code> 副本规则 + <code>joint_torques</code> 经典陷阱</h3>
               <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
-                <code>robot.data</code> 内部用 <code>self.data</code> 引用全局 <code>sim.data</code>，属性命名遵循严格后缀约定：<code>_w</code>（世界系）vs <code>_b</code>（机身系），<code>root_link_*</code>（刚体原点）vs <code>root_com_*</code>（质心）。此外 PyTorch 高级索引属性返回的是<strong>副本（copy）</strong>，禁止直接对属性赋值！
+                <code>robot.data</code> 内部 <code>self.data</code> 引用全局 <code>sim.data</code>，但 PyTorch 高级索引属性返回的是<strong>副本（copy）</strong>，禁止写 <code>robot.data.joint_pos[:] = ...</code>！
               </p>
               <div class="callout-err rounded-lg p-3 text-xs space-y-1 leading-relaxed">
-                <div class="font-bold text-[var(--error)]">力矩读取陷阱（<code>entity/data.py:419-464</code>）：<code>robot.data.joint_torques</code> 会直接抛 <code>NotImplementedError</code>！</div>
+                <div class="font-bold text-[var(--error)]">力矩读取陷阱（<code>entity/data.py:419-464</code>）：<code>robot.data.joint_torques</code> 直接抛 <code>NotImplementedError</code>！</div>
                 <p class="text-[var(--muted-foreground)]">
-                  因为 MuJoCo 里“执行器空间”与“关节 DoF 空间”未必一一对应（如肌腱/传动比）。请按需选用：
+                  因为执行器空间与关节 DoF 空间未必一一对应（如肌腱/传动比）。请按需选用：
                   <strong><code>robot.data.actuator_force</code></strong>（<code>[N, nu]</code>，执行器输出力/力矩）、
                   <strong><code>robot.data.qfrc_actuator</code></strong>（<code>[N, nv]</code>，投影到关节 DoF 空间的执行器广义力）、或
                   <strong><code>robot.data.qfrc_external</code></strong>（外力 <code>xfrc_applied</code> 经雅可比投影的广义力）。
@@ -590,7 +637,7 @@ qvel [N, 18]:  [0:3] 线速度 vel_w(3)| [3:6] 角速度 ang_b(3)! | [6:18] 12 �
             </div>
 
             <div class="space-y-2">
-              <h3 class="text-sm font-bold">4. <code>Entity</code> 完整写入接口对照：上帝瞬移 (<code>write_*</code>) vs 物理驱动 (<code>set_*_target</code>)</h3>
+              <h3 class="text-sm font-bold">5. <code>Entity</code> 完整写入接口：上帝瞬移 (<code>write_*</code>) vs 物理电机驱动 (<code>set_*_target</code>)</h3>
               <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
                 <table class="ref-table">
                   <thead><tr><th>类别</th><th>常用方法（<code>entity.py:916-1252</code>）</th><th>底层行为与注意</th></tr></thead>
@@ -821,13 +868,39 @@ self_collision_cfg = ContactSensorCfg(
         id: "dr",
         num: "07",
         title: "Domain Randomization (dr) 完全手册",
-        short: "40+ dr 函数 · ranges 3 种写法 · RecomputeLevel · 无漂移自定义模板",
-        keywords: "DR Domain Randomization dr geom_friction body_mass body_com_offset encoder_bias pd_gains effort_limits requires_model_fields RecomputeLevel expand_model_fields resolve_env_ids get_default_field shared_random axes operation distribution abs add scale uniform log_uniform gaussian",
+        short: "DR 归属边界 · 40+ dr 函数 · body_ipos 辨析 · RecomputeLevel",
+        keywords: "DR Domain Randomization dr geom_friction body_mass body_com_offset body_ipos body_pos xpos xipos encoder_bias pd_gains effort_limits requires_model_fields RecomputeLevel expand_model_fields resolve_env_ids get_default_field shared_random axes operation distribution abs add scale uniform log_uniform gaussian",
         render: () => `
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
             <div class="pb-3 border-b border-[var(--card-border)]">
               <span class="px-2 py-0.5 rounded text-xs font-mono b-purple">07 · Domain Randomization</span>
               <h2 class="text-lg font-bold mt-1">Domain Randomization（<code>mjlab.envs.mdp.dr</code>）完全参考手册</h2>
+            </div>
+
+            <!-- DR Ownership Boundary Map -->
+            <div class="callout-info rounded-lg p-3.5 text-xs space-y-2">
+              <div class="font-bold text-[var(--chart-1)]">全局归属边界：DR 都在 <code>events</code> 里实现吗？</div>
+              <p class="text-[var(--foreground)] leading-relaxed">
+                不要按“<code>model</code> vs <code>data</code>”一刀切，而是按<strong>「改物理世界本身」vs「改信号进出策略的管道」</strong>划分：
+              </p>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--card-border)]">
+                  <div class="font-bold text-[var(--success)]">归 <code>events</code>（改物理世界本身）</div>
+                  <p class="text-[var(--muted-foreground)] mt-1">① 所有改 <code>sim.model</code> 的 <code>dr.*</code>（质量、摩擦、质心、PD、材质）；② 改 <code>sim.data</code> 的复位 <code>qpos/qvel</code> 与外力推搡 <code>xfrc_applied</code>；③ 改 <code>EntityData.encoder_bias</code>。</p>
+                </div>
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--card-border)]">
+                  <div class="font-bold text-[var(--warning)]">归各自模块（改策略信号管道 / 几何资产）</div>
+                  <p class="text-[var(--muted-foreground)] mt-1">① 传感器噪声 &amp; 观测延迟 → <strong><code>observations</code></strong>；② 电机指令延迟 → <strong><code>actuators</code></strong>；③ 程序化地形与异构多网格变体 → <strong><code>scene</code></strong>。</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4-way position disambiguation -->
+            <div class="callout-warn rounded-lg p-3 text-xs leading-relaxed">
+              <strong class="text-[var(--warning)]">4 个极易混淆位置字段辨析：</strong>
+              <code>dr.body_ipos</code>（源码里就是 <code>dr.body_com_offset</code> 的别名！）改 <strong><code>model.body_ipos</code></strong>（零件质心相对自己原点的局部配重偏移）；
+              <code>dr.body_pos</code> 改 <strong><code>model.body_pos</code></strong>（零件原点相对父刚体的安装位置）；
+              而 <strong><code>data.xpos</code> / <code>data.xipos</code></strong> 是仿真跑起来后刚体原点 / 质心在<strong>世界系</strong>的实时 3D 位置！
             </div>
 
             <!-- Common Parameters -->
@@ -1020,28 +1093,32 @@ make check && make test-fast`, "bash · Verified CLI Reference (pyproject.toml)"
         id: "qa_debug",
         num: "10",
         title: "深水区 Q&A 与排错速查",
-        short: "12 大核心认知盲点 + 官方 FAQ 真实踩坑清单",
-        keywords: "FAQ 报错 排错 问答 NaN 不回原位 漏检 旧值 错位 副本 索引 term-major time_out 复现性 seed joint_torques CUDA_VISIBLE_DEVICES",
+        short: "16 大核心认知盲点 + 官方 FAQ 真实踩坑清单",
+        keywords: "FAQ 报错 排错 问答 NaN 不回原位 漏检 旧值 错位 副本 索引 term-major time_out 复现性 seed joint_torques CUDA_VISIBLE_DEVICES cvel unsqueeze 广播 6D 旋转 四元数 xfrc_applied body_ipos",
         render: () => {
           const qas = [
             { q: "为什么同一份代码在 GPU 上跑，还得配单核快的 CPU？", a: "GPU 只负责并行算矩阵/物理，不会自己做分支调度。每步 <code>step()</code> 的 Python 控制流、触发 CUDA Graph、写日志都在 CPU 主线程执行；单核慢会让 GPU 空等。" },
+            { q: "为什么 <code>sim.data</code> 里 <code>qpos/qvel</code> 是 2D，而 <code>xpos/cvel/xfrc_applied</code> 是 3D？", a: "不同类型关节占的位数不统一（<code>free</code>=7/6、<code>ball</code>=4/3、<code>hinge/slide</code>=1/1），没法排成规则矩阵只能平铺为 2D <code>[N, nq/nv]</code>；而每个刚体固定占 3/4/6 个数，所以规整排成 3D <code>[N, nbody, 3/4/6]</code>。" },
+            { q: "为什么喂给神经网络的朝向常把四元数换成 <code>projected_gravity_b</code> (3D) 或 6D 旋转？该选哪个？", a: "四元数存在双倍覆盖（<code>q</code> 和 <code>-q</code> 表示同一朝向，输入可能跳变）。<strong>不需要绝对航向 yaw</strong>（如平地/山地行走，只需知道前后左右歪没歪）选 <strong>3D <code>projected_gravity_b</code></strong>；<strong>需要完整 3D 朝向含 yaw</strong>（如抓取/世界系动作模仿）选 <strong>6D 旋转（旋转矩阵前两列）</strong>，任意两正交列叉乘即可唯一确定第三列，完全连续无跳变！" },
+            { q: "算 <code>body_link_vel_w</code> 时，为什么角速度直接拿 <code>cvel[..., 0:3]</code> 不用换算，线速度却要叉乘？而且刚体歪了也不用旋转吗？", a: "① 刚体不变形，<strong>角速度不挑参考点、只看坐标轴朝向</strong>；线速度挑参考点，必须用叉乘把参考原点从总质心 <code>subtree_com</code> 搬回 <code>pos</code>。② <code>body_link_vel_w</code> 末尾的 <strong><code>_w</code></strong> 决定结果按<strong>世界坐标系轴</strong>表达，而 <code>cvel</code> 坐标轴本来就平行世界系，所以哪怕大腿斜了 45° 也不用旋转（只有 <code>_b</code> 才需要四元数逆旋转）！" },
+            { q: "代码里的 <code>subtree_com[:, root_body_id].unsqueeze(1)</code> 是干嘛的？", a: "<code>subtree_com[:, root_body_id]</code> 形状是 <code>[4096, 3]</code>（每个环境只有 1 个整机总质心），但 <code>pos</code> 是 <code>[4096, 13, 3]</code>（13 个刚体）。<code>unsqueeze(1)</code> 在第 1 维插出长度为 1 的维度变成 <code>[4096, 1, 3]</code>，利用 PyTorch 广播自动复制成 13 份与每个刚体相减，零显存拷贝！" },
             { q: "为什么写了 <code>robot.data.joint_pos[:] = 0</code> 没反应？", a: "<code>joint_pos</code> 内部是 <code>self.data.qpos[:, tensor_ids]</code>，PyTorch 高级索引返回<strong>副本</strong>而非视图。改物理状态必须用 <code>write_joint_state_to_sim()</code> 或 <code>set_joint_position_target()</code>。" },
             { q: "为什么读 <code>robot.data.joint_torques</code> 直接报 <code>NotImplementedError</code>？", a: "MuJoCo 区分执行器空间和关节 DoF 空间。按需改用 <code>robot.data.actuator_force</code>（<code>[N, nu]</code>）或 <code>robot.data.qfrc_actuator</code>（<code>[N, nv]</code>）。" },
             { q: "<code>write_root_state_to_sim</code> 和 <code>set_joint_position_target</code> 啥区别？", a: "前者是“上帝瞬移”直接覆写 <code>sim.data.qpos/qvel</code>（reset 用）；后者写进目标缓存，等 <code>scene.write_data_to_sim()</code> 经执行器算 PD/限幅/延迟后写进 <code>sim.data.ctrl</code>（正常控制用）。" },
-            { q: "刚写完 <code>qpos</code> 立刻读 <code>root_link_pose_w</code> 为啥是旧值？", a: "衍生量（<code>xpos/xquat/cvel/sensordata</code>）只在 <code>sim.forward()</code> 运行后刷新。平时 <code>step()</code> 末尾会自动调一次；仅当你必须在同一函数内“先写后读”时才手动补 <code>env.sim.forward()</code>。" },
+            { q: "刚写完 <code>qpos/qvel</code> 立刻读 <code>root_link_pose_w</code> 或 <code>root_link_vel_w</code>（底层读 <code>cvel</code>）为啥是旧值？", a: "衍生量（<code>xpos/xipos/xquat/subtree_com/cvel/sensordata</code>）全都依赖 <code>sim.forward()</code> 按 <code>kinematics → com_pos → com_vel</code> 链条重算刷新！仅在同一函数内必须“先写后读”时手动补一句 <code>env.sim.forward()</code>。" },
+            { q: "DR 都在 <code>events</code> 里实现吗？<code>dr.body_ipos</code> 和 <code>xpos/xipos</code> 啥区别？", a: "① 改物理世界本身（<code>sim.model</code> 参数、<code>sim.data</code> 复位/推搡、<code>encoder_bias</code>）全归 <code>events</code>；改信号管道（传感噪声/延迟、电机延迟）归 <code>observations</code> / <code>actuators</code>。② <code>dr.body_ipos</code>（= <code>dr.body_com_offset</code>）改零件局部配重偏移 <code>model.body_ipos</code>，而 <code>data.xpos/xipos</code> 是世界系实时位置。" },
             { q: "在机器人 XML 里写了 <code>&lt;option&gt;</code> 为啥没生效？", a: "<code>MjSpec.attach()</code> 合并子模型时不继承子 XML 的 <code>&lt;option&gt;</code>。一律改写到 <code>SimulationCfg(mujoco=MujocoCfg(...))</code> 里。" },
             { q: "覆写了 <code>cfg.events = {...}</code> 后机器人 reset 不回原位？", a: "整字典赋值把默认的 <code>reset_scene_to_default</code> 删掉了！修改请用 <code>cfg.events['k'] = ...</code>，或显式补回 reset 事件。" },
             { q: "大腿/自碰撞经常漏检？", a: "<code>decimation=4</code> 时短暂碰撞会在子步间一闪而过。给非足端 <code>ContactSensorCfg</code> 配 <code>history_length=4</code> 并检查 <code>force_history</code>。" },
             { q: "走满 20 秒反被 <code>is_terminated</code> 重罚？", a: "注册超时项漏写了 <code>time_out=True</code>，导致超时误走 <code>terminated</code> 通道而非 <code>truncated</code> 通道。" },
             { q: "给部分环境的某些关节赋值时，<code>tensor[env_ids, joint_ids]</code> 数据错乱？", a: "PyTorch 双张量索引会按对角线配对，必须改写成广播外积 <code>tensor[env_ids[:, None], joint_ids]</code>！另在自定义 DR 里务必先 <code>resolve_env_ids(env, env_ids)</code> 并基于 <code>get_default_field()</code> 缩放！" },
-            { q: "纯 CPU 跑测试怎么还把 GPU 显存占了？为什么固定 seed 曲线仍有微差？", a: "① Warp 会预占所有可见 GPU 显存，纯 CPU 运行必须加 <code>CUDA_VISIBLE_DEVICES=\"\"</code>；② 上游 <code>mujoco_warp</code> 尚未完全保证 GPU 原子操作确定性（<code>mujoco_warp#562</code>）。" },
-            { q: "导出 ONNX 部署到真机（带历史观测）一上电就抽风？", a: "核对：① 历史展平是否为 <strong>term-major</strong> <code>[A0,A1,A2, B0,B1,B2]</code>；② 观测顺序、<code>scale</code>、默认站姿、<code>projected_gravity</code> 公式与训练配置 100% 一致。" }
+            { q: "纯 CPU 跑测试怎么还占显存？固定 seed 仍有微差？真机部署抽风怎么查？", a: "① 纯 CPU 必加 <code>CUDA_VISIBLE_DEVICES=\"\"</code> 防 Warp 预占 GPU；② 上游 <code>mujoco_warp#562</code> 尚未完全保证 GPU 原子确定性；③ 真机部署核对历史展平是否为 <strong>term-major</strong> <code>[A0,A1,A2, B0,B1,B2]</code> 及观测顺序/<code>scale</code>/默认站姿。" }
           ];
           return `
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
               <div class="pb-3 border-b border-[var(--card-border)]">
                 <span class="px-2 py-0.5 rounded text-xs font-mono b-red">10 · Deep Q&amp;A &amp; Troubleshooting</span>
-                <h2 class="text-lg font-bold mt-1">工程师深水区 Q&amp;A 与 12 大高频排错清单</h2>
+                <h2 class="text-lg font-bold mt-1">工程师深水区 Q&amp;A 与 16 大高频排错清单</h2>
               </div>
               <div class="space-y-2.5">
                 ${qas.map((item, i) => `

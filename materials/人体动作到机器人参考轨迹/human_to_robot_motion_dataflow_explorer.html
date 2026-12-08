@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全局数据结构与动态数据流模拟器 · Stage 2（mjlab 动作追踪引擎）</title>
+  <script>
+    (function () {
+      function applyStandaloneTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        if (cs.getPropertyValue("--background").trim()) return;
+        var tokens = {
+          "--background": "#0b0e14",
+          "--card": "#131720",
+          "--content": "#181d28",
+          "--sidebar": "#10141c",
+          "--border": "#263042",
+          "--card-border": "#222b3a",
+          "--foreground": "#e6edf3",
+          "--muted-foreground": "#94a3b8",
+          "--placeholder": "#64748b",
+          "--code-foreground": "#93c5fd",
+          "--primary": "#2563eb",
+          "--primary-foreground": "#ffffff",
+          "--secondary": "#1e293b",
+          "--secondary-foreground": "#e2e8f0",
+          "--accent": "#1e2636",
+          "--link": "#60a5fa",
+          "--success": "#22c55e",
+          "--warning": "#f59e0b",
+          "--error": "#ef4444",
+          "--chart-1": "#3b82f6",
+          "--chart-2": "#10b981",
+          "--chart-3": "#f59e0b",
+          "--chart-4": "#a855f7",
+          "--chart-5": "#ec4899",
+          "--chart-6": "#06b6d4"
+        };
+        var root = document.documentElement.style;
+        for (var k in tokens) root.setProperty(k, tokens[k]);
+        root.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        root.fontSize = "14px";
+        root.colorScheme = "dark";
+      }
+      if (window.parent === window) {
+        applyStandaloneTheme();
+      } else {
+        document.addEventListener("DOMContentLoaded", applyStandaloneTheme);
+      }
+    })();
+  </script>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+    }
+    .panel-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 0.75rem;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    pre code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--code-foreground);
+    }
+    .node-box {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 0.6rem;
+      transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s, opacity 0.2s;
+    }
+    .node-idle {
+      opacity: 0.52;
+    }
+    .node-read {
+      opacity: 1;
+      border-color: var(--chart-1);
+      background: color-mix(in srgb, var(--chart-1) 10%, var(--content));
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--chart-1) 45%, transparent);
+    }
+    .node-write {
+      opacity: 1;
+      border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, var(--content));
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .node-rw {
+      opacity: 1;
+      border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, var(--content));
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    .badge-read {
+      background: color-mix(in srgb, var(--chart-1) 22%, var(--card));
+      color: var(--link);
+      border: 1px solid color-mix(in srgb, var(--chart-1) 45%, transparent);
+    }
+    .badge-write {
+      background: color-mix(in srgb, var(--success) 20%, var(--card));
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .badge-rw {
+      background: color-mix(in srgb, var(--warning) 20%, var(--card));
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    .field-pill {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted-foreground);
+      transition: all 0.15s;
+    }
+    .field-read {
+      background: color-mix(in srgb, var(--chart-1) 20%, var(--card));
+      border-color: var(--chart-1);
+      color: var(--foreground);
+      font-weight: 600;
+    }
+    .field-write {
+      background: color-mix(in srgb, var(--success) 20%, var(--card));
+      border-color: var(--success);
+      color: var(--foreground);
+      font-weight: 600;
+    }
+    .field-rw {
+      background: color-mix(in srgb, var(--warning) 22%, var(--card));
+      border-color: var(--warning);
+      color: var(--foreground);
+      font-weight: 600;
+    }
+    .hl-mark {
+      background: color-mix(in srgb, var(--warning) 35%, transparent);
+      color: var(--foreground);
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[var(--primary)] selection:text-[var(--primary-foreground)]">
+  <!-- Sticky Top Header -->
+  <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--sidebar)]/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-bold text-sm"
+             style="background: color-mix(in srgb, var(--chart-2) 20%, var(--card)); color: var(--success); border: 1px solid var(--border);">
+          S2
+        </div>
+        <div class="min-w-0">
+          <div class="text-sm sm:text-base font-bold truncate">全局数据结构与动态数据流模拟器</div>
+          <div class="text-xs text-[var(--muted-foreground)] truncate">
+            Stage 2 · 内存布局、张量维度与 50Hz / 200Hz 真实执行时序 · 已融合你全部追问解惑
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Main Tabs -->
+      <nav role="tablist" aria-label="Stage 2 模块切换" class="flex items-center gap-1.5 bg-[var(--content)] p-1 rounded-lg border border-[var(--border)]">
+        <button type="button" role="tab" id="tab-simulator" aria-selected="true" onclick="setTab('simulator')"
+                class="px-3 py-1.5 rounded-md text-xs font-medium transition">
+          1. 动态执行模拟器
+        </button>
+        <button type="button" role="tab" id="tab-structures" aria-selected="false" onclick="setTab('structures')"
+                class="px-3 py-1.5 rounded-md text-xs font-medium transition">
+          2. 数据结构检视器
+        </button>
+        <button type="button" role="tab" id="tab-lifecycle" aria-selected="false" onclick="setTab('lifecycle')"
+                class="px-3 py-1.5 rounded-md text-xs font-medium transition">
+          3. 启动与部署生命周期
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="max-w-7xl mx-auto px-4 py-5 pb-12">
+    <!-- =================================================================== -->
+    <!-- TAB 1: INTERACTIVE STEP-BY-STEP EXECUTION SIMULATOR                 -->
+    <!-- =================================================================== -->
+    <section id="view-simulator" class="space-y-4">
+      <!-- Top Control & Mode Bar -->
+      <div class="panel-card p-3.5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="sim-prev" onclick="stepSim(-1)"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--accent)] disabled:opacity-40 transition">
+              ← 上一步
+            </button>
+            <button type="button" id="sim-play" onclick="toggleAutoPlay()"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium transition"
+                    style="background: var(--primary); color: var(--primary-foreground);">
+              ▶ 自动播放
+            </button>
+            <button type="button" id="sim-next" onclick="stepSim(1)"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--accent)] disabled:opacity-40 transition">
+              下一步 →
+            </button>
+            <button type="button" onclick="goSimStep(0)"
+                    class="px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted-foreground)] bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--accent)] transition">
+              重置
+            </button>
+            <span id="sim-counter" class="text-xs mono text-[var(--link)] pl-1">Step 1 / 12</span>
+          </div>
+
+          <!-- Deployment Mode Switch (Answers User Q&A #4 & #5 live!) -->
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)]">任务模式：</span>
+            <div class="flex rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5">
+              <button type="button" id="se-on" onclick="setSeMode(true)" class="px-2.5 py-1 rounded-md text-xs font-medium transition">
+                有状态估计 (Actor 160维)
+              </button>
+              <button type="button" id="se-off" onclick="setSeMode(false)" class="px-2.5 py-1 rounded-md text-xs font-medium transition">
+                无定位纯本体 (Actor 154维)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step Scrubber Timeline -->
+        <div id="sim-timeline" class="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border)]"></div>
+
+        <!-- Legend -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded text-[11px] font-bold badge-read">READ</span> 读取输入</span>
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded text-[11px] font-bold badge-write">WRITE</span> 写入 / 覆盖</span>
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded text-[11px] font-bold badge-rw">R/W</span> 读写更新</span>
+          </div>
+          <div class="hidden sm:block">快捷键：<span class="mono text-[var(--link)]">← / →</span> 单步，<span class="mono text-[var(--link)]">Space</span> 播放/暂停</div>
+        </div>
+      </div>
+
+      <!-- Main Split: Left 5-Layer Architecture Board + Right Step Inspector -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <!-- Left Architecture Board (7 cols) -->
+        <div id="arch-board" class="xl:col-span-7 space-y-3"></div>
+
+        <!-- Right Step Inspector (5 cols) -->
+        <aside id="step-inspector" class="xl:col-span-5 xl:sticky xl:top-20 space-y-3"></aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: DATA STRUCTURES & CLASS INSPECTOR                            -->
+    <!-- =================================================================== -->
+    <section id="view-structures" class="hidden space-y-4">
+      <div class="panel-card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">全局数据结构与张量布局检视器</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              精确到每个文件字节头、每根刚体质量（<span class="mono text-[var(--link)]">pelvis</span> vs <span class="mono text-[var(--link)]">torso_link</span>）以及每个张量的 <span class="mono text-[var(--link)]">shape / dtype / 所属类</span>（以 Unitree G1 · 29 DOF · 14 Bodies · B=4096 envs 为例）
+            </p>
+          </div>
+          <span id="ds-count" class="text-xs mono text-[var(--link)]"></span>
+        </div>
+
+        <div class="flex flex-wrap gap-2 items-center">
+          <input id="ds-search" type="text" placeholder="多词搜索（如：torso_link 惯量、npy header、6D 旋转、SMPL θ）…"
+                 oninput="renderStructures()"
+                 class="flex-1 min-w-[220px] px-3 py-2 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--link)]" />
+          <div id="ds-layer-filters" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <div id="ds-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: STARTUP, RESET & DEPLOYMENT LIFECYCLE                        -->
+    <!-- =================================================================== -->
+    <section id="view-lifecycle" class="hidden space-y-5">
+      <div class="panel-card p-5 space-y-2">
+        <h2 class="text-base font-bold">启动初始化、重置对齐与 ONNX 真机部署全生命周期</h2>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          单步循环开始之前，系统按严格顺序完成一次性装配；训练结束后，策略与参考动作如何打包成单一 <span class="mono text-[var(--link)]">policy.onnx</span> 且严格杜绝「训练有位置、部署没位置」的维度错位。
+        </p>
+      </div>
+
+      <!-- 4 Lifecycle Phases -->
+      <div id="lifecycle-phases" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+      <!-- Core Architectural Invariants -->
+      <div class="panel-card p-5 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h3 class="text-sm font-bold" style="color: var(--warning);">必须严守的 8 条架构不变量（Core Invariants）</h3>
+          <span class="text-xs text-[var(--muted-foreground)]">改代码、加新机器人或排 NaN / 维度错位时的黄金对照表</span>
+        </div>
+        <div id="invariants-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // Safe Code Store & Utilities
+    // =========================================================================
+    var CODE_STORE = [];
+    function regCode(str) {
+      CODE_STORE.push(str);
+      return CODE_STORE.length - 1;
+    }
+    function copyById(btn, id) {
+      var text = CODE_STORE[id] || "";
+      function done(ok) {
+        var orig = btn.getAttribute("data-orig") || "复制";
+        btn.textContent = ok ? "已复制 ✓" : "复制受限";
+        setTimeout(function () { btn.textContent = orig; }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }).catch(function () {
+          fallbackCopy(text, done);
+        });
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, cb) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        cb(!!ok);
+      } catch (e) { cb(false); }
+    }
+    function esc(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+    function highlightRaw(raw, tokens) {
+      if (!tokens || !tokens.length) return esc(raw);
+      var pats = tokens.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
+      var re = new RegExp("(" + pats.join("|") + ")", "gi");
+      var out = "", last = 0, m;
+      while ((m = re.exec(raw)) !== null) {
+        if (m.index > last) out += esc(raw.slice(last, m.index));
+        out += '<mark class="hl-mark">' + esc(m[0]) + "</mark>";
+        last = re.lastIndex;
+        if (m[0].length === 0) re.lastIndex++;
+      }
+      if (last < raw.length) out += esc(raw.slice(last));
+      return out;
+    }
+
+    // =========================================================================
+    // Architecture Board Definition (5 Layers × 3 Nodes = 15 Nodes)
+    // =========================================================================
+    var ARCH_LAYERS = [
+      {
+        id: "L1",
+        title: "L1 · 离线源数据与静态参考动作显存表",
+        accent: "var(--chart-6)",
+        nodes: [
+          {
+            id: "disk_files",
+            title: "磁盘资产 (SMPL → CSV → .npz / Packed .npy)",
+            fields: ["SMPL(β,θ₀,θ₁:₂₃,t)", "CSV[T,36] xyzw", "6×.npy + motion_ends"]
+          },
+          {
+            id: "motion_loader",
+            title: "MotionLoader (GPU 静态大表 · pelvis 系)",
+            fields: ["root_pos_w[T,3]", "root_quat_w[T,4] wxyz", "root_lin/ang_vel_w", "joint_pos/vel[T,29]", "motion_ends[M]"]
+          },
+          {
+            id: "fk_kernel",
+            title: "ForwardKinematics (torch.compile 融合内核)",
+            fields: ["consts[D,14,17]", "col / qpos0", "joint_names(29)"]
+          }
+        ]
+      },
+      {
+        id: "L2",
+        title: "L2 · 参考命令控制器 (MotionCommand)",
+        accent: "var(--chart-4)",
+        nodes: [
+          {
+            id: "cmd_time",
+            title: "时间指针与采样器 (Adaptive / RSI)",
+            fields: ["time_steps[B]", "bin_failed_count[K]", "_current_bin_failed", "time_left[B]"]
+          },
+          {
+            id: "cmd_world",
+            title: "当前帧参考刚体 (世界系 · 含 torso_link 锚点)",
+            fields: ["_body_pos_w[B,14,3]", "_body_quat_w[B,14,4]", "_body_lin/ang_vel_w", "anchor_pos/quat_w"]
+          },
+          {
+            id: "cmd_rel",
+            title: "锚点相对对齐参考 & 状态标志",
+            fields: ["body_pos_relative_w", "body_quat_relative_w", "_pending_forward", "metrics[...]"]
+          }
+        ]
+      },
+      {
+        id: "L3",
+        title: "L3 · MuJoCo-Warp 物理仿真与传感器层",
+        accent: "var(--chart-1)",
+        nodes: [
+          {
+            id: "sim_state",
+            title: "主状态积分器 (qpos / qvel / ctrl)",
+            fields: ["qpos[B,36] (pelvis+29)", "qvel[B,35]", "ctrl[B,29] (PD目标)"]
+          },
+          {
+            id: "sim_derived",
+            title: "派生刚体位姿 (sim.forward() 刷新)",
+            fields: ["body_link_pos_w[B,N,3]", "body_link_quat_w", "robot_anchor_pos/quat_w", "body_link_vel_w"]
+          },
+          {
+            id: "sim_sensors",
+            title: "机载传感器 (sim.sense() 刷新)",
+            fields: ["imu_lin_vel (pelvis)", "imu_ang_vel (陀螺仪)", "self_collision[B,N,4,3]"]
+          }
+        ]
+      },
+      {
+        id: "L4",
+        title: "L4 · MDP 裁判层 (Termination / Reward / Event)",
+        accent: "var(--chart-3)",
+        nodes: [
+          {
+            id: "term_mgr",
+            title: "TerminationManager (早停与剪辑截断)",
+            fields: ["reset_terminated", "reset_time_outs", "motion_end", "bad_anchor_z/ori", "ee_body_pos"]
+          },
+          {
+            id: "rew_mgr",
+            title: "RewardManager (6 追踪 + 3 硬件约束)",
+            fields: ["anchor_pos/ori_exp", "rel_body_pos/ori_exp", "body_vel_exp", "joint_limit/self_col", "reward_buf[B]"]
+          },
+          {
+            id: "event_mgr",
+            title: "EventManager (域随机化扰动)",
+            fields: ["push_robot (interval)", "base_com (torso)", "foot_friction", "encoder_bias"]
+          }
+        ]
+      },
+      {
+        id: "L5",
+        title: "L5 · 观测拼接与 PPO 策略闭环",
+        accent: "var(--chart-2)",
+        nodes: [
+          {
+            id: "obs_actor",
+            title: "obs_buf['actor'] (可部署真机)",
+            fields: ["command[B,58]", "motion_anchor_pos_b[3]", "motion_anchor_ori_b[6]", "base_lin_vel[3]", "base_ang_vel[3]", "joint+act[87]"]
+          },
+          {
+            id: "obs_critic",
+            title: "obs_buf['critic'] (训练特权 286维)",
+            fields: ["command+anchor[67]", "robot_body_pos_b[42]", "robot_body_ori_b[84]", "imu+joint+act[93]"]
+          },
+          {
+            id: "action_mgr",
+            title: "PPO Actor → ActionManager",
+            fields: ["action[B,29]", "last_action[B,29]", "processed_action (PD)"]
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 12-Step Dynamic Execution Simulator Data (100% Source-Grounded)
+    // =========================================================================
+    var SIM_STEPS = [
+      {
+        num: 1,
+        short: "离线预处理与打包",
+        title: "Step 1 · 离线预处理：SMPL / CSV → 50Hz .npz / Packed .npy",
+        phase: "离线准备 (Startup 之前)",
+        file: "src/mjlab/scripts/csv_to_npz.py:77-196 & pack_motions.py:50-77",
+        codeId: regCode(
+`# csv_to_npz.py: Unitree CSV [T_in, 36] -> 50Hz NPZ (71 floats/帧)
+self.motion_base_poss_input = motion[:, :3]                    # pelvis 位置
+self.motion_base_rots_input = motion[:, 3:7][:, [3, 0, 1, 2]]  # xyzw -> wxyz
+self.motion_dof_poss_input  = motion[:, 7 : 7 + 29]            # 29 个关节角
+# 升采样: LERP(pos/joint) + SLERP(quat), 求导: gradient + _so3_derivative
+
+# pack_motions.py: 海量 .npz -> 6 个无压缩连续 .npy + 边界表
+np.save(out / "motion_ends.npy", np.cumsum(lengths))           # [M] int64`
+        ),
+        ops: {
+          disk_files: { mode: "rw", fields: { "SMPL(β,θ₀,θ₁:₂₃,t)": "read", "CSV[T,36] xyzw": "read", "6×.npy + motion_ends": "write" } }
+        },
+        inputs: [
+          "SMPL 序列 (β:10, θ₀=global_orient:3, θ₁:₂₃=body_pose:69, transl:3) 经重定向生成 Unitree CSV [T_in, 36]",
+          "input_fps (默认 30Hz) → output_fps (默认 50Hz)"
+        ],
+        mutations: [
+          "写出 motion.npz（ZIP 打包的 8 个 .npy）或 packed 目录（6 个扁平 .npy + motion_ends.npy + joint_names.json）",
+          "把所有四元数统一成 MuJoCo 的 wxyz 顺序，补齐 root_lin_vel_w / root_ang_vel_w / joint_vel"
+        ],
+        consumers: ["训练启动时的 MotionLoader.__init__()"],
+        caveat: "解答你之前的疑问：.npy = 肉眼可读 Header + 原始二进制字节；.npz = 多个 .npy 的 ZIP 包；Packed 目录直接存裸 .npy，消除上万个小文件解压 I/O！另注意 CSV 存的是骨盆 pelvis 的世界位姿，不是 torso_link。"
+      },
+      {
+        num: 2,
+        short: "启动加载 + FK 编译",
+        title: "Step 2 · 启动装配：MotionLoader 进显存 & 编译融合正运动学",
+        phase: "一次性启动 (ManagerBasedRlEnv.__init__)",
+        file: "src/mjlab/tasks/tracking/mdp/commands.py:68-164 & forward_kinematics.py:33-118",
+        codeId: regCode(
+`# commands.py:150-164
+fk = ForwardKinematics(
+  env.sim.mj_model, self.robot.indexing.body_ids,
+  self.robot.indexing.joint_q_adr, self.body_indexes, device=self.device,
+)
+self.motion = MotionLoader(self.cfg.motion_file, fk, device=self.device)
+# 强校验: clip_joints != fk.joint_names 直接 raise ValueError!
+self._body_state = torch.compile(
+  self.motion.body_state, dynamic=True, options={"max_fusion_size": 512},
+)`
+        ),
+        ops: {
+          disk_files: { mode: "read", fields: { "6×.npy + motion_ends": "read" } },
+          motion_loader: { mode: "write", fields: { "root_pos_w[T,3]": "write", "root_quat_w[T,4] wxyz": "write", "root_lin/ang_vel_w": "write", "joint_pos/vel[T,29]": "write", "motion_ends[M]": "write" } },
+          fk_kernel: { mode: "write", fields: { "consts[D,14,17]": "write", "col / qpos0": "write", "joint_names(29)": "write" } }
+        },
+        inputs: [
+          "磁盘 6 个 .npy（或 .npz 列表）",
+          "env.sim.mj_model 的刚体父子拓扑、偏置 body_pos/quat、铰链轴 jnt_axis 与默认角 qpos0"
+        ],
+        mutations: [
+          "MotionLoader 将 6 张参考大表一次性搬进 GPU 显存（仅 71 floats/帧，比烘焙全身刚体省 6.5× 显存）",
+          "ForwardKinematics 预计算从 pelvis 根到 14 个追踪刚体（含 torso_link）的常量矩阵 consts[depth, 14, 17] 并触发 torch.compile"
+        ],
+        consumers: ["每一步的 set_time_steps() → _body_state(frames)"],
+        caveat: "强 Schema 护栏：若动作文件里的 joint_names 与机器人 XML 关节顺序有哪怕一个名字不同，立刻在启动阶段报错，绝不静默训废！"
+      },
+      {
+        num: 3,
+        short: "策略输出 → PD 目标",
+        title: "Step 3 · 50Hz 步开始：PPO 输出动作 → 解码成 PD 目标关节角",
+        phase: "ManagerBasedRlEnv.step() 入口",
+        file: "src/mjlab/envs/manager_based_rl_env.py:434-435 & tracking_env_cfg.py:126-133",
+        codeId: regCode(
+`# manager_based_rl_env.py:435
+self.action_manager.process_action(action.to(self.device))
+
+# JointPositionAction 内部计算:
+# processed_action = default_joint_pos + action * G1_ACTION_SCALE
+# 同时保存 last_action 供本步结尾拼接进 obs_buf["actor"/"critic"]`
+        ),
+        ops: {
+          action_mgr: { mode: "rw", fields: { "action[B,29]": "read", "last_action[B,29]": "write", "processed_action (PD)": "write" } }
+        },
+        inputs: [
+          "PPO Actor 输出的归一化动作 action [B, 29]（基于上一步返回的 obs_buf['actor']）"
+        ],
+        mutations: [
+          "action_manager 记录 raw action 到 last_action",
+          "乘以逐关节缩放系数 G1_ACTION_SCALE 并加上默认站姿偏置 default_joint_pos，生成 29 路目标角度"
+        ],
+        consumers: ["Step 4 的 4 次物理子步循环（apply_action）", "Step 12 的观测拼接（last_action）"],
+        caveat: "策略输出的不是直接的电机力矩，也不是死抄参考动作，而是相对默认站姿的偏移目标角；底层 PD 控制器会结合实时关节角/速度算出物理力矩。"
+      },
+      {
+        num: 4,
+        short: "200Hz 物理子步积分 ×4",
+        title: "Step 4 · 物理积分：4 次 200Hz 子步（decimation=4 → 20ms）",
+        phase: "物理仿真内核循环",
+        file: "src/mjlab/envs/manager_based_rl_env.py:437-447",
+        codeId: regCode(
+`# manager_based_rl_env.py:437-447 (physics_dt=0.005s, decimation=4 -> step_dt=0.02s)
+for _ in range(self.cfg.decimation):
+  self._sim_step_counter += 1
+  self.action_manager.apply_action()   # 写入 sim.data.ctrl
+  self.scene.write_data_to_sim()
+  self.sim.step()                      # MuJoCo-Warp 碰撞求解 + 动力学积分
+  self.scene.update(dt=self.physics_dt)
+self.episode_length_buf += 1`
+        ),
+        ops: {
+          action_mgr: { mode: "read", fields: { "processed_action (PD)": "read" } },
+          sim_state: { mode: "rw", fields: { "ctrl[B,29] (PD目标)": "write", "qpos[B,36] (pelvis+29)": "rw", "qvel[B,35]": "rw" } },
+          sim_derived: { mode: "write", fields: { "body_link_pos_w[B,N,3]": "write", "body_link_quat_w": "write", "robot_anchor_pos/quat_w": "write", "body_link_vel_w": "write" } },
+          sim_sensors: { mode: "write", fields: { "self_collision[B,N,4,3]": "write" } }
+        },
+        inputs: [
+          "processed_action [B, 29] 写入执行器 ctrl",
+          "上一子步的 qpos [B, 36]（pelvis 7维 + 29关节）与 qvel [B, 35]"
+        ],
+        mutations: [
+          "连续推进 4 个 5ms 物理步，计算重力、足底接触摩擦力、自碰撞力与 PD 电机力矩",
+          "更新 qpos / qvel 至 t + 20ms，同时 ContactSensor 记录 4 个子步的历史碰撞力 force_history[B, N, 4, 3]"
+        ],
+        consumers: ["Step 5 终止判定", "Step 6 奖励计算", "Step 9 统一 sim.forward()"],
+        caveat: "极其关键的 MuJoCo 机制：mj_step 内部是「先算正运动学再积分」！因此循环刚结束时，qpos/qvel 已是最新 t+20ms，但派生量 xpos/xquat/cvel 仍滞后 1 个物理子步（5ms）！mjlab 故意不在这里多调一次 forward()，留到 Step 9 和重置后合并只调一次。"
+      },
+      {
+        num: 5,
+        short: "早停与剪辑边界判定",
+        title: "Step 5 · 终止判定：摔倒早停（Terminated）vs 动作播完截断（Time-Out）",
+        phase: "MDP 终止结算",
+        file: "src/mjlab/envs/manager_based_rl_env.py:452-454 & terminations.py:27-92",
+        codeId: regCode(
+`# terminations.py
+# 1) time_out=True (正常截断，PPO 仍做 Value Bootstrap):
+#    time_out (10s) | motion_end: torch.isin(command.time_steps + 1, motion.motion_ends)
+# 2) terminated=True (真实失败，未来价值清零，并计入自适应难例桶!):
+#    bad_anchor_pos_z_only: |anchor_pos_w.z - robot_anchor_pos_w.z| > 0.25m
+#    bad_anchor_ori:        |proj_gravity_z(ref) - proj_gravity_z(robot)| > 0.8
+#    ee_body_pos (手脚4连杆): |body_pos_relative_w.z - robot_body_pos_w.z| > 0.25m`
+        ),
+        ops: {
+          motion_loader: { mode: "read", fields: { "motion_ends[M]": "read" } },
+          cmd_time: { mode: "read", fields: { "time_steps[B]": "read" } },
+          cmd_world: { mode: "read", fields: { "anchor_pos/quat_w": "read" } },
+          cmd_rel: { mode: "read", fields: { "body_pos_relative_w": "read" } },
+          sim_derived: { mode: "read", fields: { "robot_anchor_pos/quat_w": "read", "body_link_pos_w[B,N,3]": "read" } },
+          term_mgr: { mode: "write", fields: { "reset_terminated": "write", "reset_time_outs": "write", "motion_end": "write", "bad_anchor_z/ori": "write", "ee_body_pos": "write" } }
+        },
+        inputs: [
+          "参考躯干 anchor_pos/quat_w 与对齐后手脚高度 body_pos_relative_w",
+          "机器人当前 torso_link 与双脚/双手刚体位置",
+          "motion.motion_ends 剪辑边界表"
+        ],
+        mutations: [
+          "生成 reset_terminated [B]（用于 Step 8 难例采样统计）与 reset_time_outs [B]",
+          "合并出 reset_buf = terminated | time_outs"
+        ],
+        consumers: ["Step 8 自动重置 reset_env_ids", "Step 8 自适应难例统计 _adaptive_sampling()"],
+        caveat: "注意 motion_end 标记为 time_out=True！这意味着一段 5 秒的舞正常跳到最后一帧结束时，PPO 不会误以为机器人「死了」，而是正常截断并引导价值估计；而且通过检查 time_steps + 1 是否命中 motion_ends，彻底杜绝跨剪辑串台。"
+      },
+      {
+        num: 6,
+        short: "9 项跟踪与物理奖励计算",
+        title: "Step 6 · 奖励结算：全局锚点 + 相对全身 + 速度 + 物理安全",
+        phase: "MDP 奖励结算",
+        file: "src/mjlab/envs/manager_based_rl_env.py:456 & rewards.py:26-135",
+        codeId: regCode(
+`# rewards.py + tracking_env_cfg.py (最后统一乘以 step_dt = 0.02)
+# 温和全局锚点纠偏 (torso_link):
+#   +0.5 * exp(-||anchor_pos_w - robot_anchor_pos_w||^2 / 0.3^2)
+#   +0.5 * exp(-quat_err(anchor_quat_w, robot_anchor_quat_w)^2 / 0.4^2)
+# 核心相对全身身形模仿 (14 bodies, 已对齐 XY 与 Yaw):
+#   +1.0 * exp(-mean||body_pos_relative_w - robot_body_pos_w||^2 / 0.3^2)
+#   +1.0 * exp(-mean quat_err(body_quat_relative_w, robot_body_quat_w)^2 / 0.4^2)
+# 速度追踪 (角速度在这里参与打分!):
+#   +1.0 * exp(-lin_vel_err / 1.0^2) + 1.0 * exp(-ang_vel_err / 3.14^2)
+# 硬件惩罚: -0.1*action_rate_l2  -10.0*joint_limit  -10.0*self_collisions`
+        ),
+        ops: {
+          cmd_world: { mode: "read", fields: { "anchor_pos/quat_w": "read", "_body_lin/ang_vel_w": "read" } },
+          cmd_rel: { mode: "read", fields: { "body_pos_relative_w": "read", "body_quat_relative_w": "read" } },
+          sim_derived: { mode: "read", fields: { "body_link_pos_w[B,N,3]": "read", "body_link_quat_w": "read", "robot_anchor_pos/quat_w": "read", "body_link_vel_w": "read" } },
+          sim_sensors: { mode: "read", fields: { "self_collision[B,N,4,3]": "read" } },
+          rew_mgr: { mode: "write", fields: { "anchor_pos/ori_exp": "write", "rel_body_pos/ori_exp": "write", "body_vel_exp": "write", "joint_limit/self_col": "write", "reward_buf[B]": "write" } }
+        },
+        inputs: [
+          "14 个刚体的相对目标位姿（body_pos/quat_relative_w）与世界系目标速度（body_lin/ang_vel_w）",
+          "机器人真实刚体位姿/速度、自碰撞传感器 force_history (>10N)"
+        ],
+        mutations: [
+          "加权求和并乘以 step_dt=0.02，写入 reward_buf [B]"
+        ],
+        consumers: ["step() 返回给 RSL-RL PPO 收集器计算 Advantage"],
+        caveat: "回应你关于角速度的追问：参考动作的「目标角速度」并没有放进 Actor 观测里，但它在这一步的 motion_body_ang_vel 奖励里全程参与打分（weight=1.0, std=3.14），逼着策略学会跟上旋转节奏！"
+      },
+      {
+        num: 7,
+        short: "间隔事件随机推力",
+        title: "Step 7 · 域随机化事件：每隔 1~3 秒给机器人施加随机速度推力",
+        phase: "Interval Events",
+        file: "src/mjlab/envs/manager_based_rl_env.py:462-465 & tracking_env_cfg.py:166-171",
+        codeId: regCode(
+`# manager_based_rl_env.py:464-465
+if "interval" in self.event_manager.available_modes:
+  self.event_manager.apply(mode="interval", dt=self.step_dt)
+
+# push_robot: 每 1.0~3.0s 触发，直接给基座 qvel 叠加随机线/角速度
+# VELOCITY_RANGE: xy∈[-0.5,0.5], z∈[-0.2,0.2], rp∈[-0.52,0.52], yaw∈[-0.78,0.78]`
+        ),
+        ops: {
+          event_mgr: { mode: "read", fields: { "push_robot (interval)": "read" } },
+          sim_state: { mode: "rw", fields: { "qvel[B,35]": "rw" } }
+        },
+        inputs: ["每个环境的独立随机倒计时器与 VELOCITY_RANGE 配置"],
+        mutations: ["对触发推力的环境，直接修改 sim.data.qvel 中的浮动基座速度"],
+        consumers: ["Step 9 的 sim.forward() 以及下一拍物理积分"],
+        caveat: "注意事件触发在 auto-reset 之前、sim.forward() 之前：所以任何在这里改写的速度都会在 Step 9 自动刷新到派生量和传感器里，保持与手动 reset 流程完全一致。"
+      },
+      {
+        num: 8,
+        short: "失败环境 RSI 瞬移重置",
+        title: "Step 8 · 自动重置：自适应难例抽帧 + 带噪 RSI 瞬移回仿真",
+        phase: "Auto-Reset (_reset_idx → _resample_command)",
+        file: "src/mjlab/envs/manager_based_rl_env.py:468-473 & commands.py:363-502",
+        codeId: regCode(
+`# commands.py:364-393 (_adaptive_sampling)
+# 1. 统计刚 terminated 的环境落在哪几个 0.2s 时间桶 -> _current_bin_failed
+# 2. clamp(bin_failed_count, max=100*mean) + 0.1/bin_count -> 非因果前瞻卷积 -> multinomial 抽帧
+# 3. 避开剪辑最后一帧: if frame in (motion_ends - 1): frame -= 1
+# 4. 读取 MotionLoader 该帧的 pelvis 根位姿+速度 + 29 关节角/速，叠加随机扰动 & 裁剪到软限位
+# 5. write_root_state_to_sim + write_joint_state_to_sim (直接覆盖 qpos/qvel!)`
+        ),
+        ops: {
+          term_mgr: { mode: "read", fields: { "reset_terminated": "read" } },
+          motion_loader: { mode: "read", fields: { "root_pos_w[T,3]": "read", "root_quat_w[T,4] wxyz": "read", "root_lin/ang_vel_w": "read", "joint_pos/vel[T,29]": "read", "motion_ends[M]": "read" } },
+          cmd_time: { mode: "rw", fields: { "time_steps[B]": "write", "bin_failed_count[K]": "read", "_current_bin_failed": "write", "time_left[B]": "write" } },
+          fk_kernel: { mode: "read", fields: { "consts[D,14,17]": "read", "col / qpos0": "read" } },
+          cmd_world: { mode: "write", fields: { "_body_pos_w[B,14,3]": "write", "_body_quat_w[B,14,4]": "write", "_body_lin/ang_vel_w": "write", "anchor_pos/quat_w": "write" } },
+          sim_state: { mode: "write", fields: { "qpos[B,36] (pelvis+29)": "write", "qvel[B,35]": "write" } }
+        },
+        inputs: [
+          "reset_env_ids（本步 terminated 或 time_out 的环境索引）",
+          "bin_failed_count 历史失败分布与 MotionLoader 参考状态表"
+        ],
+        mutations: [
+          "写入新抽中的 time_steps[reset_env_ids] 并计算其参考刚体状态",
+          "直接把参考 pelvis 根状态 + 29 关节状态（加小幅 pose/vel/joint 随机扰动）写入 sim.data.qpos / qvel"
+        ],
+        consumers: ["Step 9 的单次 sim.forward() 刷新", "Step 10 的 EMA 更新"],
+        caveat: "注意这里写入 qpos 的根节点是 pelvis（加上 env_origins 场地偏移）！而且此时 sim.forward() 还没跑，所以严禁在 _resample_command 里读取 robot_anchor_pos_w（那还是瞬移前的旧值）。"
+      },
+      {
+        num: 9,
+        short: "单次全局 sim.forward()",
+        title: "Step 9 · 黄金同步点：单次 sim.forward() 统一刷新所有环境派生量",
+        phase: "Kinematics Sync Barrier",
+        file: "src/mjlab/envs/manager_based_rl_env.py:474-478",
+        codeId: regCode(
+`# manager_based_rl_env.py:478
+# 一箭双雕的唯一一次 forward():
+#  - 未重置环境: 消除 Step 4 mj_step 留下的 1 个子步 (5ms) 派生量滞后
+#  - 刚重置环境: 把 Step 8 RSI 瞬移写入的新 qpos/qvel 算出全新 torso_link & 14 刚体世界位姿
+self.sim.forward()`
+        ),
+        ops: {
+          sim_state: { mode: "read", fields: { "qpos[B,36] (pelvis+29)": "read", "qvel[B,35]": "read" } },
+          sim_derived: { mode: "write", fields: { "body_link_pos_w[B,N,3]": "write", "body_link_quat_w": "write", "robot_anchor_pos/quat_w": "write", "body_link_vel_w": "write" } }
+        },
+        inputs: ["全部 B 个环境最新的 qpos [B, 36] 与 qvel [B, 35]"],
+        mutations: [
+          "通过 MuJoCo-Warp 正运动学与速度递推，将 xpos / xquat / cvel 刷新至 100% 精确同步状态",
+          "此时 robot_anchor_pos_w / robot_anchor_quat_w（torso_link）完全新鲜！"
+        ],
+        consumers: ["Step 10 的 update_relative_body_poses()", "Step 11 的 sim.sense()", "Step 12 的观测计算"],
+        caveat: "为什么整步只调这一次 forward()？在 4,096 并行 GPU 仿真里，多一次全局 forward() 就是白白浪费显著显存带宽；把重置后的刷新与步后刷新合并到这一行，是 mjlab 的高吞吐关键设计。"
+      },
+      {
+        num: 10,
+        short: "推进参考帧 + GPU FK + 相对对齐",
+        title: "Step 10 · 推进动作帧：time_steps += 1 → 融合 GPU FK → 锚点相对对齐",
+        phase: "command_manager.compute(dt=command_dt)",
+        file: "src/mjlab/tasks/tracking/mdp/commands.py:514-578",
+        codeId: regCode(
+`# commands.py:551-578 (_update_command)
+self.time_steps[ids] += 1                                    # 推进到下一帧 (50Hz)
+wrap_ids = torch.where(self.time_steps >= self.motion.time_step_total)[0]
+if wrap_ids.numel() > 0: self._resample_command(wrap_ids)    # 越界则回绕重采样
+self.set_time_steps(ids, self.time_steps[ids])               # 调 compiled GPU FK!
+if self._pending_forward:                                    # 若发生回绕瞬移，补一次 forward
+  self._pending_forward = False; self._env.sim.forward()
+self.update_relative_body_poses()                            # XY+Yaw 对齐到机器人 torso_link!
+# 最后把 _current_bin_failed 按 EMA (alpha=0.001) 融入 bin_failed_count`
+        ),
+        ops: {
+          motion_loader: { mode: "read", fields: { "root_pos_w[T,3]": "read", "root_quat_w[T,4] wxyz": "read", "root_lin/ang_vel_w": "read", "joint_pos/vel[T,29]": "read" } },
+          fk_kernel: { mode: "read", fields: { "consts[D,14,17]": "read", "col / qpos0": "read" } },
+          cmd_time: { mode: "rw", fields: { "time_steps[B]": "rw", "bin_failed_count[K]": "rw", "_current_bin_failed": "rw", "time_left[B]": "rw" } },
+          cmd_world: { mode: "write", fields: { "_body_pos_w[B,14,3]": "write", "_body_quat_w[B,14,4]": "write", "_body_lin/ang_vel_w": "write", "anchor_pos/quat_w": "write" } },
+          sim_derived: { mode: "read", fields: { "robot_anchor_pos/quat_w": "read", "body_link_pos_w[B,N,3]": "read", "body_link_quat_w": "read" } },
+          cmd_rel: { mode: "write", fields: { "body_pos_relative_w": "write", "body_quat_relative_w": "write", "_pending_forward": "rw", "metrics[...]": "write" } }
+        },
+        inputs: [
+          "新推进的 time_steps[B] 查表 MotionLoader（pelvis 71维）",
+          "刚在 Step 9 刷新好的机器人真实躯干 robot_anchor_pos_w / quat_w（torso_link）"
+        ],
+        mutations: [
+          "融合 CUDA Kernel 一步算出 14 个参考刚体的世界位姿与速度（含参考 torso_link）",
+          "update_relative_body_poses() 把 14 个参考刚体水平 XY 与航向 Yaw 对齐到机器人 torso_link，保留 Z 与 Roll/Pitch",
+          "更新 11 项 tracking metrics 与难例分桶 EMA"
+        ],
+        consumers: ["Step 12 观测计算", "下一拍的 Step 5 终止判定与 Step 6 奖励计算"],
+        caveat: "为什么叫 _pending_forward？如果在 _update_command 里恰好触发了 wraparound（播完整个数组末尾回绕重采样），它会改写 qpos，此时必须自己补调一次 sim.forward()，否则紧接着的 update_relative_body_poses() 会读到瞬移前的旧躯干位姿！"
+      },
+      {
+        num: 11,
+        short: "机载传感器刷新 (IMU)",
+        title: "Step 11 · 传感器采样：sim.sense() 生成最新 IMU 线速度与角速度",
+        phase: "Sensor Pass",
+        file: "src/mjlab/envs/manager_based_rl_env.py:490 & g1.xml:302-304",
+        codeId: regCode(
+`# manager_based_rl_env.py:490
+self.sim.sense()
+# 刷新 g1.xml 中挂载在 imu_in_pelvis 的内置传感器:
+#   <gyro name="imu_ang_vel" site="imu_in_pelvis"/>         -> 原生陀螺仪，真机零漂移！
+#   <velocimeter name="imu_lin_vel" site="imu_in_pelvis"/>  -> 真机无定位时拿不到！`
+        ),
+        ops: {
+          sim_derived: { mode: "read", fields: { "body_link_vel_w": "read", "body_link_quat_w": "read" } },
+          sim_sensors: { mode: "write", fields: { "imu_lin_vel (pelvis)": "write", "imu_ang_vel (陀螺仪)": "write" } }
+        },
+        inputs: ["Step 9 刷新后的最新运动学速度与姿态"],
+        mutations: ["刷新 sim.data.sensordata 里的 robot/imu_lin_vel 和 robot/imu_ang_vel"],
+        consumers: ["Step 12 的 Actor 与 Critic 观测拼接"],
+        caveat: "物理区别一目了然：陀螺仪（imu_ang_vel）直接测角速度、不积分不漂移，所以无论是否开启状态估计都保留；速度计（imu_lin_vel）在无外部定位真机上无法可靠获取，因此在 No-State-Estimation 任务里被剔除！"
+      },
+      {
+        num: 12,
+        short: "拼接 Actor / Critic 观测",
+        title: "Step 12 · 观测张量出炉：非对称 Actor (160/154维) 与 Critic (286维)",
+        phase: "Observation Assembly → 返回给 PPO",
+        file: "src/mjlab/tasks/tracking/mdp/observations.py:18-69 & env_cfgs.py:74-84",
+        codeId: regCode(
+`# observations.py: 站在机器人自己 torso_link 视角看参考 torso_link 偏了多少
+pos_b, ori_b = subtract_frame_transforms(
+  command.robot_anchor_pos_w, command.robot_anchor_quat_w,  # 机器人躯干
+  command.anchor_pos_w,       command.anchor_quat_w,        # 参考目标躯干
+)
+ori_6d = matrix_from_quat(ori_b)[..., :2].reshape(B, 6)     # 连续唯一，零 q/-q 跳变!
+
+# has_state_estimation=True  -> Actor: 58 + 3 + 6 + 3 + 3 + 29 + 29 + 29 = 160 维 (加噪声)
+# has_state_estimation=False -> Actor: 删 motion_anchor_pos_b(3) & base_lin_vel(3) = 154 维
+# Critic (始终无噪全知)      -> 160 + robot_body_pos_b(42) + robot_body_ori_b(84) = 286 维`
+        ),
+        ops: {
+          motion_loader: { mode: "read", fields: { "joint_pos/vel[T,29]": "read" } },
+          cmd_world: { mode: "read", fields: { "anchor_pos/quat_w": "read" } },
+          sim_derived: { mode: "read", fields: { "robot_anchor_pos/quat_w": "read", "body_link_pos_w[B,N,3]": "read", "body_link_quat_w": "read" } },
+          sim_sensors: { mode: "read", fields: { "imu_lin_vel (pelvis)": "read", "imu_ang_vel (陀螺仪)": "read" } },
+          action_mgr: { mode: "read", fields: { "last_action[B,29]": "read" } },
+          obs_actor: { mode: "write", fields: { "command[B,58]": "write", "motion_anchor_pos_b[3]": "write", "motion_anchor_ori_b[6]": "write", "base_lin_vel[3]": "write", "base_ang_vel[3]": "write", "joint+act[87]": "write" } },
+          obs_critic: { mode: "write", fields: { "command+anchor[67]": "write", "robot_body_pos_b[42]": "write", "robot_body_ori_b[84]": "write", "imu+joint+act[93]": "write" } }
+        },
+        inputs: [
+          "command = [joint_pos(29), joint_vel(29)]（58维）",
+          "torso_link 锚点相对变换（pos_b:3 + rot6d:6）",
+          "IMU 读数、关节偏置位置/速度、上一步 last_action；Critic 额外读取 14 刚体局部 pos/ori"
+        ],
+        mutations: [
+          "对 Actor 施加训练噪声（enable_corruption=True），拼接为 obs_buf['actor']（160 维或 154 维）",
+          "无噪声拼接特权 obs_buf['critic']（286 维），返回 (obs_buf, reward_buf, terminated, time_outs, extras)"
+        ],
+        consumers: ["下一拍 Step 3 的 PPO Actor 策略推理与 Critic 价值估计"],
+        caveat: "切换右上角「任务模式」按钮试试！你会看到无定位纯本体模式直接从第 0 步起把 motion_anchor_pos_b 和 base_lin_vel 从 Actor 移除（154 维），但保留 motion_anchor_ori_b（P项朝向偏离）与 base_ang_vel（D项陀螺仪角速度），且 Critic 仍保持完整的 286 维上帝视角！"
+      }
+    ];
+
+    // =========================================================================
+    // TAB 2: DATA STRUCTURES & CLASS INSPECTOR (Absorbing ALL Q&A Topics)
+    // =========================================================================
+    var DATA_STRUCTURES = [
+      {
+        name: "SMPL / SMPL-X 人体参数容器",
+        layer: "L1 源数据与文件",
+        owner: "上游视觉 / 动捕管线 (GVHMR / WHAM / AMASS)",
+        qaTag: "解答追问 #1：为什么平移 t 没有朝向？",
+        summary: "所有单目跳舞视频、光学动捕汇聚成的统一 3D 人体中间表示。总动作自由度 75 维（不含体型 β）。",
+        fields: [
+          { k: "betas (β)", shape: "(10,)", dtype: "float32", desc: "静态体型主成分（身高、腿长、肩宽），与动作彻底解耦" },
+          { k: "global_orient (θ₀)", shape: "(T, 3)", dtype: "float32", desc: "第 0 号关节轴角——这就是全局根部朝向！与 transl 组成完整 6-DoF SE(3)" },
+          { k: "body_pose (θ₁:₂₃)", shape: "(T, 69)", dtype: "float32", desc: "其余 23 个身体关节相对父关节的 3D 轴角旋转（23×3=69）；打包时常合称 poses (T, 72)" },
+          { k: "transl (t)", shape: "(T, 3)", dtype: "float32", desc: "骨盆根节点在世界坐标系下的 3D 平移向量" }
+        ],
+        note: "之所以把 global_orient 塞进 θ 的前 3 维，是为了让骨骼树前向运动学（FK）把「世界坐标系」视作根关节的父节点，所有 24 个关节共用同一套矩阵连乘公式。"
+      },
+      {
+        name: ".npy / .npz / .pkl / Packed 二进制布局",
+        layer: "L1 源数据与文件",
+        owner: "NumPy / csv_to_npz.py / pack_motions.py",
+        qaTag: "解答追问 #2 & #3：三种格式底层到底存了啥？",
+        summary: "不同阶段选用不同文件容器，在「人类可读性 / 安全性 / 万级文件启动 I/O 速度」之间做最优权衡。",
+        fields: [
+          { k: ".npy (单数组裸文件)", shape: "Header + Raw Bytes", dtype: "任意数值类型", desc: "前几十字节纯文本头 (\\x93NUMPY + shape/dtype) + 紧随其后的连续内存二进制字节，零解压开销" },
+          { k: ".npz (ZIP 多数组包)", shape: "ZIP(k₁.npy, k₂.npy…)", dtype: "安全只读", desc: "本质就是 ZIP 压缩包，内含多个 .npy；单条动作存 8 个键（fps, joint_names + 6 状态）" },
+          { k: "Packed 目录 (万级库)", shape: "6×.npy + 2×.json + ends", dtype: "顺序零解压", desc: "pack_motions.py 将上万条 .npz 拼成 6 个连续裸 .npy + motion_ends.npy，启动仅需 6 次顺序读" },
+          { k: ".pkl (Python Pickle)", shape: "任意嵌套对象树", dtype: "不安全/易坏", desc: "早期 SMPL 官方模型或嵌套字典缓存常用；易受 Python/chumpy 版本依赖污染，mjlab 动作管线不采用" }
+        ],
+        note: "实测检验：用 zipfile.ZipFile 打开任意 .npz 文件，解出来的真就是一叠独立的 .npy 文件！"
+      },
+      {
+        name: "Unitree G1 刚体拓扑：pelvis vs torso_link",
+        layer: "L3 物理与刚体",
+        owner: "src/mjlab/asset_zoo/robots/unitree_g1/xmls/g1.xml",
+        qaTag: "解答追问 #4 & #6：为何选 torso_link 当锚点不选 pelvis？",
+        summary: "G1 拥有 3 个活动腰部关节（waist_yaw / roll / pitch），因此胯部 pelvis 与胸腔 torso_link 是两块会大幅相对转动的刚体！",
+        fields: [
+          { k: "pelvis (Root 浮动基座)", shape: "mass = 3.813 kg", dtype: "I ≈ 0.010 kg·m²", desc: "挂 6-DoF freejoint；是 .npz 中 root_pos_w/quat_w 与 sim.data.qpos[:7] 的真身；装有 imu_in_pelvis" },
+          { k: "腰部 3 自由度关节链", shape: "yaw/roll/pitch", dtype: "3 Hinges", desc: "waist_yaw [-2.62,2.62] → waist_roll [-0.52,0.52] → waist_pitch [-0.52,0.52]" },
+          { k: "torso_link (追踪锚点)", shape: "mass = 7.818 kg", dtype: "I ≈ 0.122 kg·m²", desc: "整机最重核心（转动惯量是骨盆 10×！），直接挂双臂与头部；装有 imu_in_torso；设为 anchor_body_name" },
+          { k: "14 个追踪刚体列表", shape: "R = 14 bodies", dtype: "tuple[str, ...]", desc: "pelvis + 左右(hip_roll/knee/ankle_roll) + torso_link + 左右(shoulder_roll/elbow/wrist_yaw)" }
+        ],
+        note: "四大理由选 torso_link 当锚点：① 最重决定质心平衡；② 不会被甩腿带动高频扭胯；③ 卡在上下肢运动链枢纽中心，避免腰部 3° 误差经双臂杠杆放大；④ 胸背刚性好、传感器/动捕球不被腿遮挡。"
+      },
+      {
+        name: "MotionLoader (运行时 GPU 静态大表)",
+        layer: "L1 源数据与文件",
+        owner: "src/mjlab/tasks/tracking/mdp/commands.py:52-130",
+        qaTag: null,
+        summary: "常驻 GPU 显存的最小完备参考轨迹库。仅存储每帧 71 个浮点数（pelvis 根 13 + 29 关节位速 58），绝不冗余存储 14 个刚体坐标。",
+        fields: [
+          { k: "root_pos_w / root_quat_w", shape: "(T_total, 3) / (T_total, 4)", dtype: "float32 (wxyz)", desc: "pelvis 根连杆世界位置与 wxyz 四元数（不含 env_origins）" },
+          { k: "root_lin_vel_w / ang_vel_w", shape: "(T_total, 3) × 2", dtype: "float32", desc: "pelvis 世界系线速度与经 _so3_derivative 算出的 3D 角速度" },
+          { k: "joint_pos / joint_vel", shape: "(T_total, 29) × 2", dtype: "float32", desc: "严格按 fk.joint_names 顺序排列的 29 关节目标角与角速度" },
+          { k: "motion_ends", shape: "(num_clips,)", dtype: "int64", desc: "多段剪辑拼接后的累计结束帧索引，防止采样与步进跨剪辑串台" }
+        ],
+        note: "body_state(frames) 方法实时调用绑定的 ForwardKinematics，把任意批量帧索引 frames [B] 映射到 14 个刚体的世界位姿与速度。"
+      },
+      {
+        name: "ForwardKinematics (可微 GPU 正运动学引擎)",
+        layer: "L2 命令与运动学",
+        owner: "src/mjlab/utils/forward_kinematics.py:23-165",
+        qaTag: null,
+        summary: "将 MuJoCo 运动学树静态编译成对齐路径常量张量，经 torch.compile(max_fusion_size=512) 融合为单个 GPU Kernel，按需现算全身刚体。",
+        fields: [
+          { k: "consts", shape: "(depth, 14, 17)", dtype: "float32", desc: "每层每刚体的 17 维预计算常量：父系锚点/轴、子系锚点、offset 四元数及其旋量积" },
+          { k: "col / qpos0", shape: "(depth, 14) × 2", dtype: "int64 / float32", desc: "每步读取的关节列索引（无铰链步读末尾零填充列 J）与零位参考角 qpos0" },
+          { k: "joint_names", shape: "list[str] (len=29)", dtype: "str", desc: "去除了 scene 前缀的机器人权威关节名列表，用于加载校验" },
+          { k: "输出 (pos,quat,lin,ang)", shape: "(B, 14, 3/4/3/3)", dtype: "float32", desc: "与 MuJoCo body_link_pose_w / body_link_vel_w 约定完全等价的世界系刚体状态" }
+        ],
+        note: "1,000 万帧动作库若离线烘焙 30 刚体需 ~18 GB 显存；改为 71 维表 + 实时 FK 后仅占 ~2.8 GB，且修改 XML 几何偏置后动作文件零作废！"
+      },
+      {
+        name: "MotionCommand (运行时追踪大脑)",
+        layer: "L2 命令与运动学",
+        owner: "src/mjlab/tasks/tracking/mdp/commands.py:132-768",
+        qaTag: null,
+        summary: "驱动每个并行环境的参考播放进度、锚点相对对齐、自适应难例分桶采样、Viser 幽灵可视化与时间轴拖动条。",
+        fields: [
+          { k: "time_steps", shape: "(B,)", dtype: "int64", desc: "每个并行环境当前正在模仿的参考帧索引" },
+          { k: "_body_pos/quat/vel_w", shape: "(B, 14, 3/4/3/3)", dtype: "float32", desc: "当前帧参考刚体世界状态（未加 env_origins；property 访问时自动加上）" },
+          { k: "body_pos/quat_relative_w", shape: "(B, 14, 3/4)", dtype: "float32", desc: "将参考刚体水平 XY 与航向 Yaw 对齐到机器人 torso_link 后的目标位姿（保留 Z 与 Roll/Pitch）" },
+          { k: "bin_failed_count / kernel", shape: "(bin_count,) / (K,)", dtype: "float32", desc: "每 0.2s 时间桶的 EMA 摔倒统计与非因果指数前瞻核（λ=0.8, clip=100, uniform=0.1）" }
+        ],
+        note: "核心 property command 直接返回 torch.cat([joint_pos, joint_vel], dim=1) 形状 (B, 58)；另有 _pending_forward 标志防止回绕瞬移后读到陈旧位姿。"
+      },
+      {
+        name: "Actor vs Critic 观测张量布局 (160 / 154 vs 286 维)",
+        layer: "L5 观测与策略",
+        owner: "observations.py & tracking_env_cfg.py & config/g1/env_cfgs.py",
+        qaTag: "解答追问 #5 & #6：pos_b/ori_b 是啥？无定位删谁留谁？角速度在哪？",
+        summary: "用「本体局部坐标系相对偏离 + 6D 连续旋转 + 非对称 Actor-Critic」同时拿下空间泛化与纯本体真机部署。",
+        fields: [
+          { k: "command (共有)", shape: "(B, 58)", dtype: "float32", desc: "目标 29 关节角 + 目标 29 关节速度（只管内部折叠形状，不管整机站姿）" },
+          { k: "motion_anchor_pos_b", shape: "(B, 3)", dtype: "无定位时从Actor删除!", desc: "R_r⁻¹(p_m - p_r)：以我胸口视角看参考胸口偏了多少米（需全局定位，故无定位训练第0步起删去）" },
+          { k: "motion_anchor_ori_b", shape: "(B, 6)", dtype: "始终保留!", desc: "相对旋转矩阵前两列 mat[..., :2]（x'与y'轴，z'=x'×y'唯一确定），零 q/-q 跳变，靠机载 IMU 可算" },
+          { k: "base_lin_vel / base_ang_vel", shape: "(B, 3) / (B, 3)", dtype: "删线速 / 留角速!", desc: "线速度无定位不可测（删）；角速度由陀螺仪原生零漂移直出（留！充当姿态控制的 D 项阻尼）" },
+          { k: "joint_pos/vel + last_action", shape: "(B, 29×3 = 87)", dtype: "float32", desc: "相对默认角的关节位置（含 encoder_bias）、关节速度与上一步动作" },
+          { k: "Critic 专属特权项", shape: "(B, 42 + 84 = 126)", dtype: "无噪声", desc: "robot_body_pos_b (14×3) + robot_body_ori_b (14×6 6D旋转)，仅训练估值用，部署直接丢弃" }
+        ],
+        note: "铁律：不是「训完 160 维再临时删 6 维去部署」（那会直接输入维度报错！），而是注册两个独立任务 Mjlab-Tracking-Flat-Unitree-G1 (160) 与 No-State-Estimation (154)，从第 0 步分叉训练！"
+      },
+      {
+        name: "EntityData / mjData (主状态 vs 派生视图)",
+        layer: "L3 物理与刚体",
+        owner: "src/mjlab/entity/data.py & sim/sim.py",
+        qaTag: null,
+        summary: "严格区分「广义坐标主状态（写入口）」与「必须经 sim.forward() 才有效的派生运动学量（只读口）」。",
+        fields: [
+          { k: "qpos / qvel (主状态)", shape: "(B, 36) / (B, 35)", dtype: "float32", desc: "pelvis 7维位姿(pos+wxyz) + 29关节角；6维根速度 + 29关节速。RSI 瞬移直接写这里" },
+          { k: "body_link_pos_w / quat_w", shape: "(B, N_body, 3/4)", dtype: "float32", desc: "经 sim.forward() 算出的所有刚体世界位姿；MotionCommand 按 body_indexes 切片出 14 个" },
+          { k: "body_link_lin/ang_vel_w", shape: "(B, N_body, 3)×2", dtype: "float32", desc: "所有刚体世界系线速度与角速度，供速度追踪奖励使用" },
+          { k: "soft_joint_pos_limits", shape: "(B, 29, 2)", dtype: "float32", desc: "软关节限位区间 [min, max]，RSI 写入前强制 torch.clip 防止瞬移进机械死区" }
+        ],
+        note: "mjlab 核心避坑规则：绝不能在刚调用完 write_root_state_to_sim / write_joint_state_to_sim 的同一个函数里直接读取 body_link_pos_w，中间必须隔着一次 sim.forward()！"
+      },
+      {
+        name: "_OnnxMotionModel (真机部署一体包)",
+        layer: "L5 观测与策略",
+        owner: "src/mjlab/tasks/tracking/rl/runner.py:15-99",
+        qaTag: null,
+        summary: "保存 Checkpoint 时自动把 Actor 网络与整条参考轨迹预烘焙成一个独立 policy.onnx，真机 C++ 推理引擎无需依赖 Python 或 MuJoCo！",
+        fields: [
+          { k: "ONNX 输入", shape: "obs (1, 160|154), time_step (1, 1)", dtype: "float32", desc: "真机控制循环每 20ms 喂入当前拼接观测与递增帧号 time_step" },
+          { k: "内置冻结 Buffer", shape: "joint_pos/vel + body_*_w", dtype: "CPU float32", desc: "导出时一次性调 motion.body_state(all_frames) 把全轨迹静态注册进 ONNX 常量权重" },
+          { k: "ONNX 输出 (7 路)", shape: "actions + 6 路当前帧参考", dtype: "float32", desc: "同时吐出本拍电机 actions 和当前帧参考状态（方便真机侧直接算下一拍的 anchor_ori_b！）" },
+          { k: "ONNX 元数据", shape: "anchor_body_name, body_names", dtype: "metadata", desc: "写入 anchor_body_name='torso_link' 与 14 刚体名列表，供部署端自检" }
+        ],
+        note: "这就是为什么训练时用实时 GPU FK 省显存，而导出单条舞蹈到真机 ONNX 时又把该条轨迹的 body_state 预烘进模型——训练高吞吐、部署零依赖，两头占尽便宜！"
+      }
+    ];
+
+    // =========================================================================
+    // TAB 3: LIFECYCLE PHASES & CORE INVARIANTS
+    // =========================================================================
+    var LIFECYCLE_PHASES = [
+      {
+        badge: "PHASE A · 离线数据管线",
+        color: "var(--chart-6)",
+        title: "人类像素 / 动捕 → 标准 50Hz 参考动作库",
+        steps: [
+          "1. 感知统一：单目跳舞视频（GVHMR/WHAM）或光学动捕（AMASS/LAFAN1）→ SMPL (β, θ₀=global_orient, θ₁:₂₃=body_pose, t)。",
+          "2. 跨物种重定向：体型骨长缩放 + 全身加权约束 IK（GMR/Mink）+ 足底贴地 → Unitree CSV [T_in, 36]（pelvis xyz + xyzw + 29 关节）。",
+          "3. 流形升频求导：mjlab.scripts.csv_to_npz 翻转 xyzw→wxyz、SLERP 升频到 50Hz、_so3_derivative 算世界角速度 → motion.npz（上传 W&B Registry）。",
+          "4. 大规模打包（可选）：mjlab.scripts.pack_motions 把上万个 .npz 拼成 6 个连续裸 .npy + motion_ends.npy + joint_names.json。"
+        ]
+      },
+      {
+        badge: "PHASE B · 环境一次性启动",
+        color: "var(--chart-1)",
+        title: "ManagerBasedRlEnv.__init__() 严格依赖装配序",
+        steps: [
+          "1. Scene & Simulation：编译 g1.xml 为 MuJoCo-Warp 4096 并行实例，挂载 imu_in_pelvis 与 self_collision 接触传感器。",
+          "2. EventManager + expand_model_fields()：必须在最前加载，按域随机化字段（foot_friction、base_com）扩展 GPU 模型数组。",
+          "3. CommandManager（必须在 ObservationManager 之前！）：构造 ForwardKinematics → 加载 MotionLoader（强校验 joint_names）→ torch.compile(_body_state)。",
+          "4. Action / Observation / Termination / Reward Managers：锁定 Actor 维度（160 或 154）与 Critic 维度（286），最后触发 startup 域随机化事件。"
+        ]
+      },
+      {
+        badge: "PHASE C · 首次 reset() vs 步内 auto_reset",
+        color: "var(--chart-3)",
+        title: "确保首帧与步中重置行为 100% 等价",
+        steps: [
+          "1. _reset_idx(env_ids)：按序重置各 Manager，调用 command_manager.reset(env_ids) → MotionCommand._resample_command() 抽帧并带噪 RSI 瞬移写入 qpos/qvel（清除 _pending_forward）。",
+          "2. scene.write_data_to_sim(env_ids) → sim.forward()：刷新瞬移后的 14 刚体世界位姿（尤其是 torso_link）。",
+          "3. command_manager.compute(dt=0.0, env_ids=...)：对刚重置环境传 dt=0，使其指令计时器保持满格，同时执行 _update_command 刷新相对对齐位姿。",
+          "4. sim.sense() → observation_manager.compute(update_history=True)：生成干净的 post-reset 观测返回策略。"
+        ]
+      },
+      {
+        badge: "PHASE D · 导出与真机双轨部署",
+        color: "var(--success)",
+        title: "从 4096 并行 GPU 训练 → 真机 50Hz C++ 推理",
+        steps: [
+          "1. 从训练第 0 步选对任务：真机带外置动捕/定位用 Mjlab-Tracking-Flat-Unitree-G1（160维）；纯本体 IMU+编码器必须用 No-State-Estimation（154维）。",
+          "2. 保存自动导出 ONNX：MotionTrackingOnPolicyRunner.save() 触发 export_policy_to_onnx()，把 Actor 与全帧参考缓冲打包进单一 policy.onnx。",
+          "3. 推理侧输入闭环：真机 50Hz 控制线程读取 IMU（朝向 + 陀螺仪 base_ang_vel）和 29 个电机编码器，结合 ONNX 上一拍吐出的参考躯干朝向计算 motion_anchor_ori_b (6维)。",
+          "4. 安全落地：Actor 输出 29 路动作经 default_pos + action * G1_ACTION_SCALE 送入底层关节 PD 控制器，实现物理自平衡起舞！"
+        ]
+      }
+    ];
+
+    var INVARIANTS = [
+      { title: "1. 四元数顺序铁律", body: "CSV 输入是 xyzw，进入 MuJoCo / mjlab 后全链路（MotionLoader、ForwardKinematics、sim.data）严格统一为 wxyz；绝不可漏掉 [3, 0, 1, 2] 重排。" },
+      { title: "2. 关节名强校验不变量", body: "MotionLoader 启动时逐项比对 clip_joints == fk.joint_names。顺序或命名有任何偏差必须直接抛出 ValueError，绝不做隐式猜测。" },
+      { title: "3. 根节点 ≠ 追踪锚点", body: "sim.data.qpos[:7] 与 MotionLoader.root_* 永远指代骨盆 pelvis；而相对对齐、全局锚点奖励、观测 motion_anchor_*_b 对 G1 均指代胸腔 torso_link。" },
+      { title: "4. 写状态后必须 forward() 才能读派生量", body: "任何 write_root_state_to_sim / write_joint_state_to_sim 只改 qpos/qvel；必须经过 sim.forward() 才能读取 robot_anchor_pos_w 或 body_link_pos_w（见 _pending_forward 守卫）。" },
+      { title: "5. 1 子步滞后一致性", body: "step() 内的 Termination、Reward、Interval Event 读到的派生量统一滞后 1 个物理子步（5ms），因为唯一一次 sim.forward() 放在 auto-reset 之后、观测计算之前。" },
+      { title: "6. 锚点对齐保 Z 保 Roll/Pitch", body: "update_relative_body_poses() 只对齐水平 (x, y) 与航向 Yaw；高度 Z 与俯仰/横滚角严格保持参考绝对值，绝不纵容机器人蹲低或歪斜摔倒。" },
+      { title: "7. 训练与部署 Actor 维度 100% 锁死", body: "绝不能训 160 维再部署时硬砍特征；无状态估计部署必须从头训练 No-State-Estimation (154 维)，依赖非对称 Critic (286 维) 补偿训练信号。" },
+      { title: "8. 剪辑边界零串台", body: "多动作打包后，重采样避开 motion_ends - 1，且 motion_end 终止项检查 time_steps + 1 是否命中 motion_ends，以 time_out=True 正常截断而非按摔倒惩罚。" }
+    ];
+
+    // =========================================================================
+    // State Management & Hash Sync
+    // =========================================================================
+    var activeTab = "simulator";
+    var simStep = 0;
+    var hasStateEst = true;
+    var autoPlayTimer = null;
+    var dsLayerFilter = "全部";
+
+    function setTab(tab, skipHash) {
+      activeTab = tab;
+      stopAutoPlay();
+      ["simulator", "structures", "lifecycle"].forEach(function (t) {
+        var el = document.getElementById("view-" + t);
+        var btn = document.getElementById("tab-" + t);
+        var on = t === tab;
+        el.classList.toggle("hidden", !on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.style.background = on ? "var(--primary)" : "transparent";
+        btn.style.color = on ? "var(--primary-foreground)" : "var(--muted-foreground)";
+      });
+      if (tab === "simulator") renderSimulator();
+      if (tab === "structures") renderStructures();
+      if (tab === "lifecycle") renderLifecycle();
+      if (!skipHash) syncHash();
+    }
+
+    function setSeMode(val) {
+      hasStateEst = val;
+      var onBtn = document.getElementById("se-on");
+      var offBtn = document.getElementById("se-off");
+      onBtn.style.background = val ? "var(--primary)" : "transparent";
+      onBtn.style.color = val ? "var(--primary-foreground)" : "var(--muted-foreground)";
+      offBtn.style.background = !val ? "var(--chart-3)" : "transparent";
+      offBtn.style.color = !val ? "#0b0e14" : "var(--muted-foreground)";
+      renderSimulator();
+    }
+
+    function goSimStep(idx, skipHash) {
+      simStep = Math.max(0, Math.min(SIM_STEPS.length - 1, idx));
+      renderSimulator();
+      if (!skipHash) syncHash();
+    }
+
+    function stepSim(delta) {
+      var next = simStep + delta;
+      if (next >= SIM_STEPS.length) next = 0;
+      if (next < 0) next = SIM_STEPS.length - 1;
+      goSimStep(next);
+    }
+
+    function toggleAutoPlay() {
+      if (autoPlayTimer) {
+        stopAutoPlay();
+      } else {
+        document.getElementById("sim-play").textContent = "⏸ 暂停播放";
+        autoPlayTimer = setInterval(function () {
+          stepSim(1);
+        }, 2600);
+      }
+    }
+
+    function stopAutoPlay() {
+      if (autoPlayTimer) {
+        clearInterval(autoPlayTimer);
+        autoPlayTimer = null;
+      }
+      var btn = document.getElementById("sim-play");
+      if (btn) btn.textContent = "▶ 自动播放";
+    }
+
+    function syncHash() {
+      var target = activeTab === "simulator" ? "#simulator/" + (simStep + 1) : "#" + activeTab;
+      if (location.hash !== target) {
+        try { history.replaceState(null, "", target); } catch (e) { location.hash = target; }
+      }
+    }
+
+    function loadFromHash() {
+      var h = (location.hash || "").replace(/^#/, "");
+      if (h === "structures") { setTab("structures", true); return; }
+      if (h === "lifecycle") { setTab("lifecycle", true); return; }
+      var m = h.match(/^simulator\/(\d+)$/);
+      if (m) {
+        var n = parseInt(m[1], 10) - 1;
+        if (n >= 0 && n < SIM_STEPS.length) simStep = n;
+      }
+      setTab("simulator", true);
+    }
+
+    // =========================================================================
+    // Render TAB 1: Dynamic Execution Simulator
+    // =========================================================================
+    function renderSimulator() {
+      var st = SIM_STEPS[simStep];
+      document.getElementById("sim-counter").textContent = "Step " + st.num + " / " + SIM_STEPS.length;
+
+      // Timeline Pills
+      document.getElementById("sim-timeline").innerHTML = SIM_STEPS.map(function (item, idx) {
+        var active = idx === simStep;
+        return (
+          '<button type="button" onclick="stopAutoPlay();goSimStep(' + idx + ')" ' +
+          'class="px-2 py-1 rounded text-[11px] border transition ' + (active ? "font-bold" : "") + '" ' +
+          'style="' + (active
+            ? "background: var(--primary); color: var(--primary-foreground); border-color: var(--primary);"
+            : "background: var(--content); color: var(--muted-foreground); border-color: var(--border);") + '">' +
+            item.num + ". " + esc(item.short) +
+          "</button>"
+        );
+      }).join("");
+
+      // 5-Layer Architecture Board
+      var boardHtml = ARCH_LAYERS.map(function (layer) {
+        var nodesHtml = layer.nodes.map(function (node) {
+          var op = st.ops[node.id];
+          var cls = "node-box p-2.5 space-y-2 ";
+          var badge = "";
+          if (!op) {
+            cls += "node-idle";
+          } else if (op.mode === "read") {
+            cls += "node-read";
+            badge = '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-read shrink-0">READ</span>';
+          } else if (op.mode === "write") {
+            cls += "node-write";
+            badge = '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-write shrink-0">WRITE</span>';
+          } else {
+            cls += "node-rw";
+            badge = '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-rw shrink-0">R/W</span>';
+          }
+
+          var fieldsHtml = node.fields.map(function (f) {
+            // Check No-State-Estimation mode hiding on obs_actor & sim_sensors
+            var droppedInNoSe = !hasStateEst && (
+              (node.id === "obs_actor" && (f === "motion_anchor_pos_b[3]" || f === "base_lin_vel[3]"))
+            );
+            var fOp = op && op.fields && op.fields[f];
+            if (droppedInNoSe) {
+              return '<span class="field-pill mono line-through opacity-45" title="No-State-Estimation 任务从第 0 步起已移除此项">' + esc(f) + " (已移除)</span>";
+            }
+            var fCls = "field-pill mono";
+            if (fOp === "read") fCls += " field-read";
+            else if (fOp === "write") fCls += " field-write";
+            else if (fOp === "rw") fCls += " field-rw";
+            return '<span class="' + fCls + '">' + esc(f) + "</span>";
+          }).join("");
+
+          var titleText = node.title;
+          if (node.id === "obs_actor") {
+            titleText = hasStateEst
+              ? "obs_buf['actor'] (有定位 · 160维)"
+              : "obs_buf['actor'] (无定位纯本体 · 154维)";
+          }
+
+          return (
+            '<div class="' + cls + '">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="text-xs font-semibold leading-snug text-[var(--foreground)]">' + esc(titleText) + "</div>" +
+                badge +
+              "</div>" +
+              '<div class="flex flex-wrap gap-1">' + fieldsHtml + "</div>" +
+            "</div>"
+          );
+        }).join("");
+
+        return (
+          '<div class="panel-card p-3 space-y-2.5">' +
+            '<div class="flex items-center gap-2">' +
+              '<span class="w-2 h-2 rounded-full shrink-0" style="background:' + layer.accent + '"></span>' +
+              '<span class="text-xs font-bold tracking-wide" style="color:' + layer.accent + '">' + esc(layer.title) + "</span>" +
+            "</div>" +
+            '<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">' + nodesHtml + "</div>" +
+          "</div>"
+        );
+      }).join("");
+      document.getElementById("arch-board").innerHTML = boardHtml;
+
+      // Right-Side Step Inspector
+      var codeText = CODE_STORE[st.codeId] || "";
+      document.getElementById("step-inspector").innerHTML =
+        '<div class="panel-card p-4 space-y-3.5">' +
+          '<div class="space-y-1.5 border-b border-[var(--border)] pb-3">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
+              '<span class="text-[11px] font-bold px-2 py-0.5 rounded mono" style="background: color-mix(in srgb, var(--chart-2) 18%, var(--content)); color: var(--success);">' + esc(st.phase) + "</span>" +
+              '<span class="text-[11px] mono text-[var(--muted-foreground)]">' + esc(st.file) + "</span>" +
+            "</div>" +
+            '<h2 class="text-sm sm:text-base font-bold leading-snug">' + esc(st.title) + "</h2>" +
+          "</div>" +
+
+          // Code Block
+          '<div class="rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--content)]">' +
+            '<div class="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">' +
+              '<span class="mono">关键源码片段</span>' +
+              '<button type="button" data-orig="复制" onclick="copyById(this, ' + st.codeId + ')" class="px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--accent)]">复制</button>' +
+            "</div>" +
+            '<pre class="p-3 text-xs overflow-x-auto whitespace-pre-wrap break-words leading-relaxed"><code>' + esc(codeText) + "</code></pre>" +
+          "</div>" +
+
+          // Inputs Read
+          '<div class="space-y-1.5">' +
+            '<div class="text-xs font-bold flex items-center gap-1.5" style="color: var(--link);"><span>●</span> 读取输入 (Inputs Read)</div>' +
+            '<ul class="space-y-1 text-xs text-[var(--muted-foreground)] pl-4 list-disc">' +
+              st.inputs.map(function (x) { return '<li class="leading-relaxed">' + esc(x) + "</li>"; }).join("") +
+            "</ul>" +
+          "</div>" +
+
+          // Fields Mutated
+          '<div class="space-y-1.5">' +
+            '<div class="text-xs font-bold flex items-center gap-1.5" style="color: var(--success);"><span>●</span> 写入与状态变更 (Fields Mutated)</div>' +
+            '<ul class="space-y-1 text-xs text-[var(--foreground)] pl-4 list-disc">' +
+              st.mutations.map(function (x) { return '<li class="leading-relaxed">' + esc(x) + "</li>"; }).join("") +
+            "</ul>" +
+          "</div>" +
+
+          // Downstream Consumers
+          '<div class="space-y-1.5">' +
+            '<div class="text-xs font-bold flex items-center gap-1.5" style="color: var(--chart-4);"><span>●</span> 下游消费者 (Downstream)</div>' +
+            '<div class="flex flex-wrap gap-1.5">' +
+              st.consumers.map(function (x) {
+                return '<span class="text-[11px] px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">' + esc(x) + "</span>";
+              }).join("") +
+            "</div>" +
+          "</div>" +
+
+          // Key Caveat
+          '<div class="p-3 rounded-lg text-xs leading-relaxed space-y-1" style="background: color-mix(in srgb, var(--warning) 10%, var(--content)); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);">' +
+            '<div class="font-bold" style="color: var(--warning);">工程暗坑与关键洞察</div>' +
+            '<div class="text-[var(--foreground)]">' + esc(st.caveat) + "</div>" +
+          "</div>" +
+        "</div>";
+    }
+
+    // =========================================================================
+    // Render TAB 2: Data Structures Inspector
+    // =========================================================================
+    function renderStructures() {
+      var layers = ["全部"];
+      DATA_STRUCTURES.forEach(function (d) { if (layers.indexOf(d.layer) === -1) layers.push(d.layer); });
+
+      document.getElementById("ds-layer-filters").innerHTML = layers.map(function (l) {
+        var on = l === dsLayerFilter;
+        return '<button type="button" onclick="dsLayerFilter=\'' + l + '\';renderStructures()" ' +
+               'class="px-2.5 py-1 rounded-md text-xs border transition" style="' +
+               (on
+                 ? "background: var(--primary); color: var(--primary-foreground); border-color: var(--primary);"
+                 : "background: var(--content); color: var(--muted-foreground); border-color: var(--border);") +
+               '">' + esc(l) + "</button>";
+      }).join("");
+
+      var q = (document.getElementById("ds-search").value || "").trim();
+      var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+
+      var list = DATA_STRUCTURES.filter(function (d) {
+        if (dsLayerFilter !== "全部" && d.layer !== dsLayerFilter) return false;
+        if (!tokens.length) return true;
+        var hay = [d.name, d.layer, d.owner, d.qaTag || "", d.summary, d.note]
+          .concat(d.fields.map(function (f) { return f.k + " " + f.shape + " " + f.dtype + " " + f.desc; }))
+          .join(" ").toLowerCase();
+        return tokens.every(function (t) { return hay.indexOf(t.toLowerCase()) !== -1; });
+      });
+
+      document.getElementById("ds-count").textContent = list.length + " / " + DATA_STRUCTURES.length + " 个核心结构";
+
+      if (!list.length) {
+        document.getElementById("ds-grid").innerHTML =
+          '<div class="col-span-full panel-card p-6 text-center text-xs text-[var(--muted-foreground)]">未找到匹配的数据结构，试试清空关键词或切回「全部」层级。</div>';
+        return;
+      }
+
+      document.getElementById("ds-grid").innerHTML = list.map(function (d) {
+        var rows = d.fields.map(function (f) {
+          return (
+            '<tr class="border-t border-[var(--border)]">' +
+              '<td class="py-2 pr-2 font-semibold mono text-[var(--code-foreground)] align-top">' + highlightRaw(f.k, tokens) + "</td>" +
+              '<td class="py-2 pr-2 mono text-[11px] text-[var(--link)] whitespace-nowrap align-top">' + highlightRaw(f.shape, tokens) +
+                '<div class="text-[var(--muted-foreground)]">' + highlightRaw(f.dtype, tokens) + "</div></td>" +
+              '<td class="py-2 text-[var(--foreground)] leading-relaxed align-top">' + highlightRaw(f.desc, tokens) + "</td>" +
+            "</tr>"
+          );
+        }).join("");
+
+        return (
+          '<article class="panel-card p-4 space-y-3 flex flex-col justify-between">' +
+            '<div class="space-y-2.5">' +
+              '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                '<span class="text-[11px] px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--link)] font-medium">' + esc(d.layer) + "</span>" +
+                (d.qaTag ? '<span class="text-[11px] px-2 py-0.5 rounded font-medium" style="background: color-mix(in srgb, var(--chart-3) 18%, var(--content)); color: var(--chart-3);">' + highlightRaw(d.qaTag, tokens) + "</span>" : "") +
+              "</div>" +
+              '<div>' +
+                '<h3 class="text-sm font-bold">' + highlightRaw(d.name, tokens) + "</h3>" +
+                '<div class="text-[11px] mono text-[var(--muted-foreground)] mt-0.5">' + highlightRaw(d.owner, tokens) + "</div>" +
+              "</div>" +
+              '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">' + highlightRaw(d.summary, tokens) + "</p>" +
+              '<div class="overflow-x-auto">' +
+                '<table class="w-full text-left text-xs border-collapse">' +
+                  '<thead><tr class="text-[11px] text-[var(--muted-foreground)]">' +
+                    '<th class="pb-1.5 pr-2">字段</th><th class="pb-1.5 pr-2">Shape / 类型</th><th class="pb-1.5">语义与作用</th>' +
+                  "</tr></thead>" +
+                  "<tbody>" + rows + "</tbody>" +
+                "</table>" +
+              "</div>" +
+            "</div>" +
+            '<div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs text-[var(--foreground)] leading-relaxed">' +
+              '<span class="font-bold" style="color: var(--success);">要点：</span>' + highlightRaw(d.note, tokens) +
+            "</div>" +
+          "</article>"
+        );
+      }).join("");
+    }
+
+    // =========================================================================
+    // Render TAB 3: Startup & Deployment Lifecycle
+    // =========================================================================
+    function renderLifecycle() {
+      document.getElementById("lifecycle-phases").innerHTML = LIFECYCLE_PHASES.map(function (p) {
+        return (
+          '<div class="panel-card p-4 space-y-3" style="border-top: 3px solid ' + p.color + ';">' +
+            '<div>' +
+              '<span class="text-[11px] font-bold mono" style="color:' + p.color + '">' + esc(p.badge) + "</span>" +
+              '<h3 class="text-sm font-bold mt-1">' + esc(p.title) + "</h3>" +
+            "</div>" +
+            '<div class="space-y-2 text-xs text-[var(--foreground)]">' +
+              p.steps.map(function (s) {
+                return '<div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] leading-relaxed">' + esc(s) + "</div>";
+              }).join("") +
+            "</div>" +
+          "</div>"
+        );
+      }).join("");
+
+      document.getElementById("invariants-grid").innerHTML = INVARIANTS.map(function (inv) {
+        return (
+          '<div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">' +
+            '<div class="text-xs font-bold text-[var(--link)]">' + esc(inv.title) + "</div>" +
+            '<div class="text-xs text-[var(--muted-foreground)] leading-relaxed">' + esc(inv.body) + "</div>" +
+          "</div>"
+        );
+      }).join("");
+    }
+
+    // =========================================================================
+    // Keyboard Shortcuts & Init
+    // =========================================================================
+    document.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) return;
+      if (activeTab === "simulator") {
+        if (e.key === "ArrowLeft") { e.preventDefault(); stopAutoPlay(); stepSim(-1); }
+        if (e.key === "ArrowRight") { e.preventDefault(); stopAutoPlay(); stepSim(1); }
+        if (e.key === " ") { e.preventDefault(); toggleAutoPlay(); }
+      }
+    });
+
+    window.addEventListener("hashchange", loadFromHash);
+    setSeMode(true);
+    loadFromHash();
+  </script>
+</body>
+</html>
